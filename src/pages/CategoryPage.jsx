@@ -133,10 +133,14 @@ export default function CategoryPage({ spec, apiKey, onSelect, onBack }) {
                 cursor: "pointer",
               }}
             >
-              <option value="default">{t("category.sort.default")}</option>
-              <option value="rating">{t("category.sort.rating")}</option>
-              <option value="year">{t("category.sort.year")}</option>
-              <option value="title">{t("category.sort.title")}</option>
+              <option value="default">
+                {t("common.category.sort.default")}
+              </option>
+              <option value="rating">
+                {t("common.category.sort.rating")}
+              </option>
+              <option value="year">{t("common.category.sort.year")}</option>
+              <option value="title">{t("common.category.sort.title")}</option>
             </select>
           </label>
         </div>

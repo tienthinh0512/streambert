@@ -39,7 +39,8 @@ export default function AdultCategoryPage({ source, title, onBack }) {
           : [];
         setItems((prev) => (p === 1 ? arr : [...prev, ...arr]));
         setHasMore(Boolean(r.hasMore) && arr.length > 0);
-        if (p === 1) setTags(Array.isArray(r.tags) ? r.tags : []);
+        if (Array.isArray(r.tags)) setTags(r.tags);
+        else if (!tag) setTags([]);
       } catch (e) {
         setError(String(e?.message || e));
         setHasMore(false);
@@ -152,6 +153,7 @@ export default function AdultCategoryPage({ source, title, onBack }) {
             <select
               value={sort}
               onChange={(e) => setSort(e.target.value)}
+              aria-label={t("common.category.sort.default")}
               style={{
                 background: "var(--surface2)",
                 color: "var(--text)",
@@ -165,10 +167,6 @@ export default function AdultCategoryPage({ source, title, onBack }) {
               <option value="default">
                 {t("common.category.sort.default")}
               </option>
-              <option value="rating">
-                {t("common.category.sort.rating")}
-              </option>
-              <option value="year">{t("common.category.sort.year")}</option>
               <option value="title">{t("common.category.sort.title")}</option>
             </select>
           </label>
@@ -216,6 +214,19 @@ export default function AdultCategoryPage({ source, title, onBack }) {
           </button>
         ))}
       </div>
+
+      {!loading && displayItems.length === 0 && (
+        <div
+          style={{
+            textAlign: "center",
+            color: "var(--text3)",
+            fontSize: 13,
+            padding: "24px 48px 40px",
+          }}
+        >
+          {t("library.emptyTitle")}
+        </div>
+      )}
 
       <div ref={sentinelRef} style={{ height: 1 }} />
 
