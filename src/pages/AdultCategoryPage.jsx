@@ -10,6 +10,7 @@ export default function AdultCategoryPage({ source, title, onBack }) {
   const [items, setItems] = useState([]);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   const [error, setError] = useState(null);
   const [tags, setTags] = useState([]);
@@ -46,6 +47,7 @@ export default function AdultCategoryPage({ source, title, onBack }) {
         setHasMore(false);
       } finally {
         setLoading(false);
+        if (p === 1) setLoaded(true);
       }
     },
     [source],
@@ -57,6 +59,7 @@ export default function AdultCategoryPage({ source, title, onBack }) {
     setPage(1);
     setHasMore(true);
     setError(null);
+    setLoaded(false);
     setTags([]);
     setActiveTag(null);
     activeTagRef.current = null;
@@ -215,7 +218,7 @@ export default function AdultCategoryPage({ source, title, onBack }) {
         ))}
       </div>
 
-      {!loading && displayItems.length === 0 && (
+      {loaded && !loading && !error && displayItems.length === 0 && (
         <div
           style={{
             textAlign: "center",

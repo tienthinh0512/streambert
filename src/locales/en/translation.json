@@ -13,7 +13,8 @@
     "movie": "Movie",
     "series": "Series",
     "back": "Back",
-    "loadMore": "Load more"
+    "loadMore": "Load more",
+    "sort": "Sort"
   },
   "sidebar": {
     "back": "Back (Ctrl+Z)",

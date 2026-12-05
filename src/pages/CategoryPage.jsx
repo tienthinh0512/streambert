@@ -118,7 +118,7 @@ export default function CategoryPage({ spec, apiKey, onSelect, onBack }) {
           <div className="library-title">{spec?.title || ""}</div>
           <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <span style={{ fontSize: 12, color: "var(--text3)" }}>
-              {t("library.sortOrder")}
+              {t("common.sort")}
             </span>
             <select
               value={sort}

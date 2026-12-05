@@ -13,7 +13,8 @@
     "movie": "Phim lẻ",
     "series": "Phim bộ",
     "back": "Quay lại",
-    "loadMore": "Tải thêm"
+    "loadMore": "Tải thêm",
+    "sort": "Sắp xếp"
   },
   "sidebar": {
     "back": "Quay lại (Ctrl+Z)",
