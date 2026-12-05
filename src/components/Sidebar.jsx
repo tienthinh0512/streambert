@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { imgUrl } from "../utils/api";
+import { storage } from "../utils/storage";
 import { useSeasonalEvent } from "../components/seasonalEvents.jsx";
 import {
   StreambertLogo,
@@ -31,7 +32,8 @@ export default function Sidebar({
   const dragNode = useRef(null);
   const seasonalEvent = useSeasonalEvent();
 
-  const [tooltip, setTooltip] = useState(null); // { title, y }
+  const [tooltip, setTooltip] = useState(null);
+  const logoClickRef = useRef({ count: 0, t: 0 }); // { title, y }
   const [contextMenu, setContextMenu] = useState(null); // { item, x, y }
 
   useEffect(() => {
@@ -104,7 +106,27 @@ export default function Sidebar({
     <div className="sidebar">
       <div
         className="sidebar-logo"
-        onClick={() => onNavigate("home")}
+        onClick={() => {
+          const now = Date.now();
+          const s = (logoClickRef.current ||= { count: 0, t: 0 });
+          if (now - s.t > 1200) s.count = 0;
+          s.count += 1;
+          s.t = now;
+          if (s.count >= 5) {
+            s.count = 0;
+            const cur = storage.get("adultMode");
+            const on = !(cur === 1 || cur === true || cur === "1");
+            storage.set("adultMode", on ? 1 : 0);
+            try {
+              window.dispatchEvent(
+                new CustomEvent("streambert:adult-mode-changed", {
+                  detail: on,
+                }),
+              );
+            } catch {}
+          }
+          onNavigate("home");
+        }}
         title="Streambert"
         style={{ position: "relative" }}
       >

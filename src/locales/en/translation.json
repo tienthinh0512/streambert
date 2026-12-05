@@ -1,9 +1,19 @@
 {
-  "common": {
+  "common": {"category": {
+    "sort": {
+      "default": "Default",
+      "rating": "Top rated",
+      "year": "Newest",
+      "title": "Title A-Z"
+    }
+  },
+  
     "close": "Close",
     "save": "Save",
     "movie": "Movie",
-    "series": "Series"
+    "series": "Series",
+    "back": "Back",
+    "loadMore": "Load more"
   },
   "sidebar": {
     "back": "Back (Ctrl+Z)",
@@ -197,7 +207,26 @@
       "tmdbTitle": "TMDB Read Access Token",
       "tmdbDesc": "Used to fetch movie and TV metadata, posters, ratings, and cast info from The Movie Database.",
       "notSet": "(not set)",
-      "changeToken": "Change API Token"
+    "changeToken": "Change API Token"
+  },
+    "phimbud": {"contentRegion": {
+      "title": "Content region",
+      "description": "Choose whether Home shows titles popular in Vietnam or worldwide. Also sets the default of the Home region switch.",
+      "vn": "Vietnam",
+      "global": "Worldwide"
+    },
+    
+      "title": "Phimbud",
+      "description": "Log in with your Phimbud account to watch content from the Phimbud source. Credentials are only used to obtain a session; your password is not stored.",
+      "email": "Email",
+      "password": "Password",
+      "login": "Log in",
+      "loggingIn": "Logging in…",
+      "logout": "Log out",
+      "statusLoggedIn": "✓ Logged in",
+      "statusLoggedOut": "Not logged in",
+      "error": "Login failed. Check your email/password.",
+      "success": "Logged in to Phimbud."
     },
     "tmdbLanguage": {
       "title": "Metadata Language",
@@ -206,6 +235,10 @@
     },
     "content": {
       "ageTitle": "Age Rating & Parental Controls",
+      "hideAdultTitle": "Hide 18+ content",
+      "adultTitle": "Show 18+ content",
+      "adultDesc": "Unlocks a hidden 18+ row on Home. Shortcut: Ctrl/⌘+Alt+A.",
+      "hideAdultDesc": "Hide titles rated 18+ (NC-17/R) across Home and category lists.",
       "ageDescription": "Set a maximum age rating. Content rated above this age will still be visible but <strong>you won't be able to play it.</strong> Set to <em>No restriction</em> to disable this feature entirely.",
       "ratingCountry": "Rating Country",
       "maxAge": "Maximum Allowed Age Rating"
@@ -248,6 +281,17 @@
       "autoDownload": "Auto-download subtitles when downloading videos",
       "downloadDisabled": "Subtitle download disabled",
       "defaultLanguage": "Default language",
+      "appearanceTitle": "Subtitle appearance",
+      "fontSize": "Font size",
+      "fontSmall": "Small",
+      "fontMedium": "Medium",
+      "fontLarge": "Large",
+      "fontHuge": "Huge",
+      "background": "Background",
+      "bgNone": "None",
+      "bgSemi": "Semi-transparent",
+      "bgSolid": "Solid",
+      "appearanceNote": "Applies to the built-in player (Phimbud, Vietsub, AuraFlix, DaoPhim, NguonC).",
       "wyzieKey": "Wyzie API key",
       "keySet": "SET",
       "keyRequired": "REQUIRED",
@@ -707,6 +751,8 @@
   },
   "movie": {
     "localPlayerFailed": "Failed to start local player",
+    "subtitlePreview": "Preview subtitle style",
+    "subtitleSource": "Subtitle source",
     "notFoundOnHiAnime": "Movie not found on HiAnime",
     "genericError": "Error",
     "runtimeMin": "{{runtime}} min",
@@ -753,9 +799,20 @@
     "rows": {
       "continue": "Continue Watching",
       "recommended": "Recommended for You",
+      "because": "Because you watched {{title}}",
+      "becauseLabel": "Because you watched",
       "trendingMovies": "Trending Movies",
       "trendingTV": "Trending Series",
-      "topRated": "Top Rated"
+      "top10": "Top 10 Today",
+      "topRated": "Top Rated",
+      "vnTheater": "Now in Theaters",
+      "vnMovies": "Vietnamese Movies",
+      "kDrama": "Korean Drama",
+      "cDrama": "Chinese Drama",
+      "animation": "Animation",
+      "cnAnimation": "Chinese Animation",
+      "adult": "18+",
+      "adultSites": "18+ Sites"
     },
     "offline": {
       "title": "No internet connection",
@@ -763,6 +820,14 @@
       "retry": "Retry"
     },
     "heroType": "Trending · Movie",
+    "heroRankVn": "in Vietnam Today",
+    "heroRankGlobal": "Trending Today",
+    "trendingMode": {
+      "label": "Trending",
+      "vn": "Vietnam",
+      "global": "Worldwide"
+    },
+    "play": "Play",
     "watchNow": "Watch Now",
     "moreInfo": "More Info"
   },
@@ -780,6 +845,7 @@
     "ageRestricted": "Age-restricted",
     "rated": "Rated {{cert}}",
     "comingSoon": "🔒 Coming Soon",
+    "comingSoonLabel": "Coming Soon",
     "anime": "ANIME",
     "previous": "Previous",
     "next": "Next",
@@ -803,8 +869,8 @@
     "openInBrowser": "Open in Browser"
   },
   "hianimeLoader": {
-    "lookingUpMovie": "Looking up movie on HiAnime…",
-    "lookingUpEpisode": "Looking up episode on HiAnime…",
+    "lookingUpMovie": "Looking up movie…",
+    "lookingUpEpisode": "Looking up episode…",
     "steps": {
       "search": "Searching title",
       "episodes": "Loading episode list",
@@ -929,6 +995,8 @@
     },
     "player": {
       "seasonEpisodeShort": "Season {{season}} · E{{episode}}",
+      "subtitlePreview": "Preview subtitle style",
+      "subtitleSource": "Subtitle source",
       "watched": "Watched",
       "markWatched": "Mark Watched",
       "loadingSource": "Loading {{source}}…",

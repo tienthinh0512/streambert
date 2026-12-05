@@ -775,7 +775,6 @@ function HomeLayoutSection() {
     const { visible: v } = loadHomeLayout();
     return v;
   });
-  const [viewMode, setViewMode] = useState(() => loadHomeViewMode());
   const [saved, setSaved] = useState(false);
   const dragItem = useRef(null);
   const dragOver = useRef(null);
@@ -802,7 +801,6 @@ function HomeLayoutSection() {
   const handleSave = () => {
     storage.set(STORAGE_KEYS.HOME_ROW_ORDER, order);
     storage.set(STORAGE_KEYS.HOME_ROW_VISIBLE, visible);
-    saveHomeViewMode(viewMode);
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   };
@@ -825,63 +823,6 @@ function HomeLayoutSection() {
         }}
       >
         {t("settings.homeLayout.description")}
-      </div>
-
-      {/* ── View mode selector ── */}
-      <div style={{ marginBottom: 20 }}>
-        <div
-          style={{
-            fontSize: 13,
-            fontWeight: 600,
-            color: "var(--text2)",
-            marginBottom: 8,
-            textTransform: "uppercase",
-            letterSpacing: "0.05em",
-          }}
-        >
-          {t("settings.homeLayout.rowStyle")}
-        </div>
-        <div style={{ display: "flex", gap: 10 }}>
-          {[
-            {
-              value: "carousel",
-              label: t("settings.homeLayout.carousel"),
-              desc: t("settings.homeLayout.carouselDesc"),
-            },
-            {
-              value: "list",
-              label: t("settings.homeLayout.grid"),
-              desc: t("settings.homeLayout.gridDesc"),
-            },
-          ].map(({ value, label, desc }) => (
-            <button
-              key={value}
-              onClick={() => setViewMode(value)}
-              style={{
-                flex: 1,
-                maxWidth: 220,
-                padding: "10px 14px",
-                borderRadius: 8,
-                border: `2px solid ${viewMode === value ? "var(--red)" : "var(--border)"}`,
-                background:
-                  viewMode === value
-                    ? "color-mix(in srgb, var(--red) 12%, var(--surface))"
-                    : "var(--surface)",
-                color: viewMode === value ? "var(--text)" : "var(--text2)",
-                cursor: "pointer",
-                textAlign: "left",
-                transition: "border-color 0.15s, background 0.15s",
-              }}
-            >
-              <div style={{ fontWeight: 600, fontSize: 14 }}>{label}</div>
-              <div
-                style={{ fontSize: 12, color: "var(--text3)", marginTop: 2 }}
-              >
-                {desc}
-              </div>
-            </button>
-          ))}
-        </div>
       </div>
 
       <div
@@ -1945,6 +1886,7 @@ function UiLanguageSection() {
 
 // ── TMDB Metadata Language ────────────────────────────────────────────────────
 const TMDB_LANGUAGES = [
+  { value: "vi-VN", label: "Tiếng Việt (vi-VN)" },
   { value: "en-US", label: "English (en-US)" },
   { value: "de-DE", label: "Deutsch (de-DE)" },
   { value: "fr-FR", label: "Français (fr-FR)" },
@@ -1968,7 +1910,7 @@ const TMDB_LANGUAGES = [
 function TmdbLanguageSection() {
   const { t } = useTranslation();
   const [lang, setLang] = useState(
-    () => storage.get(STORAGE_KEYS.TMDB_LANG) || "en-US",
+    () => storage.get(STORAGE_KEYS.TMDB_LANG) || "vi-VN",
   );
   const [saved, setSaved] = useState(false);
 
@@ -2023,6 +1965,222 @@ function TmdbLanguageSection() {
   );
 }
 
+// ── Hide 18+ content ───────────────────────────────────────────────────────
+function AdultModeSection() {
+  const { t } = useTranslation();
+  const [on, setOn] = useState(() => {
+    const v = storage.get("adultMode");
+    return v === 1 || v === true || v === "1";
+  });
+  const toggle = (v) => {
+    setOn(v);
+    storage.set("adultMode", v ? 1 : 0);
+    try {
+      window.dispatchEvent(
+        new CustomEvent("streambert:adult-mode-changed", { detail: !!v }),
+      );
+    } catch {}
+  };
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 12,
+        marginBottom: 24,
+      }}
+    >
+      <Toggle value={on} onChange={toggle} />
+      <div>
+        <div style={{ fontSize: 14, color: "var(--text)" }}>
+          {t("settings.content.adultTitle")}
+        </div>
+        <div style={{ fontSize: 12, color: "var(--text3)", marginTop: 2 }}>
+          {t("settings.content.adultDesc")}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Content region (Vietnam vs Worldwide) ──────────────────────────────────
+function ContentRegionSection() {
+  const { t } = useTranslation();
+  const [region, setRegion] = useState(
+    () => (storage.get("trendingRegion") === "vn" ? "vn" : "global"),
+  );
+  const onChange = (v) => {
+    setRegion(v);
+    storage.set("trendingRegion", v);
+    try {
+      window.dispatchEvent(
+        new CustomEvent("streambert:trending-region-changed", { detail: v }),
+      );
+    } catch {}
+  };
+  return (
+    <div style={{ marginBottom: 40 }}>
+      <div className="settings-section-title">
+        {t("settings.contentRegion.title")}
+      </div>
+      <div
+        style={{
+          fontSize: 13,
+          color: "var(--text3)",
+          marginBottom: 16,
+          lineHeight: 1.6,
+        }}
+      >
+        {t("settings.contentRegion.description")}
+      </div>
+      <SettingsSelect
+        value={region}
+        onChange={onChange}
+        options={[
+          { value: "vn", label: t("settings.contentRegion.vn") },
+          { value: "global", label: t("settings.contentRegion.global") },
+        ]}
+      />
+    </div>
+  );
+}
+
+// ── Phimbud account (login) ───────────────────────────────────────────────────
+function PhimbudSection() {
+  const { t } = useTranslation();
+  const [loggedIn, setLoggedIn] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+
+  useEffect(() => {
+    window.electron
+      ?.phimbudStatus?.()
+      .then((r) => setLoggedIn(!!r?.loggedIn))
+      .catch(() => {});
+  }, []);
+
+  const doLogin = async () => {
+    if (busy || !email || !password) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await window.electron.phimbudLogin({ email, password });
+      if (r?.ok) {
+        setLoggedIn(true);
+        setPassword("");
+        setMsg({ type: "ok", text: t("settings.phimbud.success") });
+      } else {
+        setMsg({ type: "err", text: t("settings.phimbud.error") });
+      }
+    } catch {
+      setMsg({ type: "err", text: t("settings.phimbud.error") });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const doLogout = async () => {
+    setBusy(true);
+    try {
+      await window.electron.phimbudLogout();
+      setLoggedIn(false);
+    } catch {
+      /* ignore */
+    } finally {
+      setBusy(false);
+      setMsg(null);
+    }
+  };
+
+  return (
+    <div style={{ marginBottom: 40 }}>
+      <div className="settings-section-title">
+        {t("settings.phimbud.title")}
+      </div>
+      <div
+        style={{
+          fontSize: 13,
+          color: "var(--text3)",
+          marginBottom: 16,
+          lineHeight: 1.6,
+        }}
+      >
+        {t("settings.phimbud.description")}
+      </div>
+      {loggedIn ? (
+        <div
+          style={{
+            display: "flex",
+            gap: 12,
+            alignItems: "center",
+            flexWrap: "wrap",
+          }}
+        >
+          <span style={{ fontSize: 13, color: "#48c774" }}>
+            {t("settings.phimbud.statusLoggedIn")}
+          </span>
+          <button className="btn btn-ghost" onClick={doLogout} disabled={busy}>
+            {t("settings.phimbud.logout")}
+          </button>
+        </div>
+      ) : (
+        <div
+          style={{
+            display: "flex",
+            gap: 8,
+            alignItems: "center",
+            flexWrap: "wrap",
+          }}
+        >
+          <input
+            className="apikey-input"
+            style={{ flex: 1, minWidth: 180, marginBottom: 0 }}
+            type="email"
+            autoComplete="username"
+            placeholder={t("settings.phimbud.email")}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+          <input
+            className="apikey-input"
+            style={{ flex: 1, minWidth: 180, marginBottom: 0 }}
+            type="password"
+            autoComplete="current-password"
+            placeholder={t("settings.phimbud.password")}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") doLogin();
+            }}
+          />
+          <button
+            className="btn btn-primary"
+            onClick={doLogin}
+            disabled={busy || !email || !password}
+          >
+            {busy
+              ? t("settings.phimbud.loggingIn")
+              : t("settings.phimbud.login")}
+          </button>
+        </div>
+      )}
+      {msg && (
+        <div
+          style={{
+            fontSize: 13,
+            marginTop: 10,
+            color: msg.type === "ok" ? "#48c774" : "#e55353",
+          }}
+        >
+          {msg.text}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── Subtitle Settings ─────────────────────────────────────────────────────────
 function SubtitleSettingsSection() {
   const { t } = useTranslation();
@@ -2032,7 +2190,13 @@ function SubtitleSettingsSection() {
       storage.get(STORAGE_KEYS.SUBTITLE_ENABLED) !== "0",
   );
   const [lang, setLang] = useState(
-    () => storage.get(STORAGE_KEYS.SUBTITLE_LANG) || "en",
+    () => storage.get(STORAGE_KEYS.SUBTITLE_LANG) || "vi",
+  );
+  const [subFont, setSubFont] = useState(
+    () => storage.get(STORAGE_KEYS.SUBTITLE_FONT_SIZE) || "medium",
+  );
+  const [subBg, setSubBg] = useState(
+    () => storage.get(STORAGE_KEYS.SUBTITLE_BG) || "semi",
   );
   const [subdlApiKey, setSubdlApiKey] = useState("");
   const [showSubdlKey, setShowSubdlKey] = useState(false);
@@ -2065,6 +2229,8 @@ function SubtitleSettingsSection() {
   const handleSave = () => {
     storage.set(STORAGE_KEYS.SUBTITLE_ENABLED, enabled ? 1 : 0);
     storage.set(STORAGE_KEYS.SUBTITLE_LANG, lang);
+    storage.set(STORAGE_KEYS.SUBTITLE_FONT_SIZE, subFont);
+    storage.set(STORAGE_KEYS.SUBTITLE_BG, subBg);
     secureStorage.set(STORAGE_KEYS.SUBDL_API_KEY, subdlApiKey.trim());
     secureStorage.set(STORAGE_KEYS.WYZIE_API_KEY, wyzieApiKey.trim());
     // refresh playerSettings prop (subtitle lang)
@@ -2078,6 +2244,48 @@ function SubtitleSettingsSection() {
       <div className="settings-section-title">
         {t("settings.subtitles.title")}
       </div>
+
+      {/* Subtitle appearance (built-in player) */}
+      <div style={{ marginBottom: 16 }}>
+        <div style={{ fontSize: 12, color: "var(--text3)", marginBottom: 6 }}>
+          {t("settings.subtitles.appearanceTitle")}
+        </div>
+        <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+          <div style={{ flex: 1, minWidth: 160 }}>
+            <div style={{ fontSize: 12, color: "var(--text3)", marginBottom: 6 }}>
+              {t("settings.subtitles.fontSize")}
+            </div>
+            <SettingsSelect
+              value={subFont}
+              onChange={(v) => setSubFont(v)}
+              options={[
+                { value: "small", label: t("settings.subtitles.fontSmall") },
+                { value: "medium", label: t("settings.subtitles.fontMedium") },
+                { value: "large", label: t("settings.subtitles.fontLarge") },
+                { value: "huge", label: t("settings.subtitles.fontHuge") },
+              ]}
+            />
+          </div>
+          <div style={{ flex: 1, minWidth: 160 }}>
+            <div style={{ fontSize: 12, color: "var(--text3)", marginBottom: 6 }}>
+              {t("settings.subtitles.background")}
+            </div>
+            <SettingsSelect
+              value={subBg}
+              onChange={(v) => setSubBg(v)}
+              options={[
+                { value: "none", label: t("settings.subtitles.bgNone") },
+                { value: "semi", label: t("settings.subtitles.bgSemi") },
+                { value: "solid", label: t("settings.subtitles.bgSolid") },
+              ]}
+            />
+          </div>
+        </div>
+        <div style={{ fontSize: 12, color: "var(--text3)", marginTop: 6 }}>
+          {t("settings.subtitles.appearanceNote")}
+        </div>
+      </div>
+
 
       {/* Source info */}
       <div
@@ -3820,11 +4028,19 @@ export default function SettingsPage({
 
           <Divider />
 
+          <PhimbudSection />
+
+          <Divider />
+
           <UiLanguageSection />
 
           <Divider />
 
           <TmdbLanguageSection />
+
+          <Divider />
+
+          <ContentRegionSection />
         </div>
 
         {/* ══════════════════════════════════════════════════════════════════ */}
@@ -3835,6 +4051,9 @@ export default function SettingsPage({
             title={t("settings.groups.content.title")}
             subtitle={t("settings.groups.content.subtitle")}
           />
+
+          <AdultModeSection />
+          <Divider />
 
           <div style={{ marginBottom: 40 }}>
             <div className="settings-section-title">

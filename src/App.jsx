@@ -13,6 +13,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import KeyboardShortcutsModal from "./components/KeyboardShortcutsModal";
 import WindowTitlebar from "./components/WindowTitlebar";
 import { storage, secureStorage, STORAGE_KEYS } from "./utils/storage";
+import { groupBySeries } from "./utils/history";
 import {
   applyAccentColor,
   applyTheme,
@@ -38,6 +39,7 @@ import { useGamepadNav } from "./utils/useGamepadNav";
 
 // Lazy-loaded pages: each chunk is only downloaded when the user first visits
 const HomePage = lazy(() => import("./pages/HomePage"));
+const CategoryPage = lazy(() => import("./pages/CategoryPage"));
 const MoviePage = lazy(() => import("./pages/MoviePage"));
 const TVPage = lazy(() => import("./pages/TVPage"));
 const LibraryPage = lazy(() => import("./pages/LibraryPage"));
@@ -67,6 +69,9 @@ export default function App() {
 
   // Navigation history stack for Ctrl+Z back navigation
   const [navStack, setNavStack] = useState([]);
+  const [forwardStack, setForwardStack] = useState([]);
+  const navStackRef = useRef([]);
+  const forwardStackRef = useRef([]);
 
   const [saved, setSaved] = useState(() => storage.get("saved") || {});
   // Separate order array for drag-and-drop reordering
@@ -97,7 +102,7 @@ export default function App() {
     const accentHex = inPlayer
       ? (ACCENT_PRESETS.find((p) => p.id === accentId)?.color ?? null)
       : null;
-    const subtitleLang = storage.get(STORAGE_KEYS.SUBTITLE_LANG) || null;
+    const subtitleLang = storage.get(STORAGE_KEYS.SUBTITLE_LANG) || "vi";
     return { accentColor: accentHex, subtitleLang };
   };
   const [playerSettings, setPlayerSettings] = useState(readPlayerSettings);
@@ -667,10 +672,21 @@ export default function App() {
     pageRef.current = page;
   }, [page]);
   useEffect(() => {
+    navStackRef.current = navStack;
+  }, [navStack]);
+  useEffect(() => {
+    forwardStackRef.current = forwardStack;
+  }, [forwardStack]);
+  useEffect(() => {
     selectedRef.current = selected;
   }, [selected]);
 
   const navigateBack = useCallback(() => {
+    if (navStackRef.current.length === 0) return;
+    setForwardStack((f) => [
+      ...f,
+      { page: pageRef.current, selected: selectedRef.current },
+    ]);
     setNavStack((prev) => {
       if (prev.length === 0) return prev;
       const last = prev[prev.length - 1];
@@ -683,6 +699,18 @@ export default function App() {
     });
   }, []);
 
+  const navigateForward = useCallback(() => {
+    if (forwardStackRef.current.length === 0) return;
+    const next = forwardStackRef.current[forwardStackRef.current.length - 1];
+    setForwardStack((f) => f.slice(0, -1));
+    setNavStack((prev) => [
+      ...prev,
+      { page: pageRef.current, selected: selectedRef.current },
+    ]);
+    setPage(next.page);
+    setSelected(next.selected);
+  }, []);
+
   const navigate = useCallback((pg, data = null) => {
     setNavStack((prev) => [
       ...prev,
@@ -690,12 +718,58 @@ export default function App() {
     ]);
     setSelected(data);
     setPage(pg);
+    setForwardStack([]);
     setShowSearch(false);
     // After navigating away, the previous page's component unmounts
     if (typeof gc === "function") {
       requestIdleCallback(() => gc(), { timeout: 2000 });
     }
   }, []);
+
+  // ── Trackpad swipe navigation (macOS two-finger) ──────────────────────────
+  // Horizontal wheel gestures outside horizontal scrollers trigger back/forward.
+  useEffect(() => {
+    let acc = 0;
+    let last = 0;
+    let fired = false;
+    let timer = null;
+    const inScroller = (t) =>
+      !!(
+        t &&
+        t.closest &&
+        t.closest(
+          ".nf-row-track,.nf-row-stage,.carousel-wrapper,.top10-scroll,.history-rows,.episodes-grid",
+        )
+      );
+    const onWheel = (e) => {
+      if (inScroller(e.target)) return;
+      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) {
+        return;
+      }
+      const now = Date.now();
+      if (now - last > 400) acc = 0;
+      last = now;
+      acc += e.deltaX;
+      if (fired) return;
+      if (acc < -110) {
+        fired = true;
+        navigateBack();
+      } else if (acc > 110) {
+        fired = true;
+        navigateForward();
+      }
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        acc = 0;
+        fired = false;
+      }, 500);
+    };
+    window.addEventListener("wheel", onWheel, { passive: true });
+    return () => {
+      window.removeEventListener("wheel", onWheel);
+      clearTimeout(timer);
+    };
+  }, [navigateBack, navigateForward]);
 
   // ── Keyboard shortcuts ────────────────────────────────────────────────────
   useEffect(() => {
@@ -729,6 +803,18 @@ export default function App() {
       if ((e.metaKey || e.ctrlKey) && e.key === "r") {
         e.preventDefault();
         window.location.reload();
+      }
+      // Secret unlock: Ctrl/Cmd+Alt+A toggles the hidden 18+ section.
+      if ((e.metaKey || e.ctrlKey) && e.altKey && (e.key === "a" || e.key === "A")) {
+        e.preventDefault();
+        const cur = storage.get("adultMode");
+        const on = !(cur === 1 || cur === true || cur === "1");
+        storage.set("adultMode", on ? 1 : 0);
+        try {
+          window.dispatchEvent(
+            new CustomEvent("streambert:adult-mode-changed", { detail: on }),
+          );
+        } catch {}
       }
     };
     window.addEventListener("keydown", handler);
@@ -854,6 +940,8 @@ export default function App() {
   );
 
   const addHistory = useCallback((item) => {
+    // Never record 18+ (adult mode) content in history / continue-watching.
+    if (item && item._adult === true) return;
     // Respect the "disable watch history" setting
     const historyEnabled = storage.get(STORAGE_KEYS.HISTORY_ENABLED);
     if (historyEnabled === 0 || historyEnabled === false) return;
@@ -915,14 +1003,11 @@ export default function App() {
   }, []);
 
   const removeHistory = useCallback((item) => {
+    // Grouped rows: remove the whole title (all episodes) at once.
     setHistory((prev) => {
-      const next = prev.filter((h) => {
-        if (h.id !== item.id || h.media_type !== item.media_type) return true;
-        if (item.media_type === "tv") {
-          return !(h.season === item.season && h.episode === item.episode);
-        }
-        return false;
-      });
+      const next = prev.filter(
+        (h) => !(h.id === item.id && h.media_type === item.media_type),
+      );
       storage.set("history", next);
       return next;
     });
@@ -951,11 +1036,13 @@ export default function App() {
   // Filter by progress/watched
   const inProgress = useMemo(
     () =>
-      historyWithKeys.filter((h) => {
-        if (watched[h._pk]) return false;
-        const pct = progress[h._pk];
-        return pct != null && pct > 2 && pct < 98;
-      }),
+      groupBySeries(
+        historyWithKeys.filter((h) => {
+          if (watched[h._pk]) return false;
+          const pct = progress[h._pk];
+          return pct != null && pct > 2 && pct < 98;
+        }),
+      ),
     [historyWithKeys, progress, watched],
   );
 
@@ -1070,6 +1157,15 @@ export default function App() {
                 onMarkUnwatched={markUnwatched}
                 history={history}
                 apiKey={apiKey}
+                onOpenCategory={(spec) => navigate("category", spec)}
+              />
+            )}
+            {page === "category" && selected && (
+              <CategoryPage
+                spec={selected}
+                apiKey={apiKey}
+                onSelect={handleSelectResult}
+                onBack={navigateBack}
               />
             )}
             {page === "movie" && selected && (

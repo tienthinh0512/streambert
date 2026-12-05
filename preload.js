@@ -4,6 +4,13 @@ contextBridge.exposeInMainWorld("electron", {
   // Cleaned Chromium UA (no Electron/app tokens)
   cleanUserAgent: ipcRenderer.sendSync("get-clean-user-agent"),
 
+  // Renderer → main structured logging
+  log: (level, scope, msg, meta) => {
+    try {
+      ipcRenderer.send("app-log", { level, scope, msg, meta });
+    } catch {}
+  },
+
   // m3u8 capture
   onM3u8Found: (cb) => {
     const h = (_, url) => cb(url);
@@ -11,6 +18,20 @@ contextBridge.exposeInMainWorld("electron", {
     return h;
   },
   offM3u8Found: (h) => ipcRenderer.removeListener("m3u8-found", h),
+
+  // Stream health (m3u8 response status) → lets pages fail over a dead source
+  onStreamOk: (cb) => {
+    const h = () => cb();
+    ipcRenderer.on("stream-ok", h);
+    return h;
+  },
+  offStreamOk: (h) => ipcRenderer.removeListener("stream-ok", h),
+  onStreamError: (cb) => {
+    const h = (_, d) => cb(d);
+    ipcRenderer.on("stream-error", h);
+    return h;
+  },
+  offStreamError: (h) => ipcRenderer.removeListener("stream-error", h),
 
   // subtitle capture (.vtt / .srt), cb receives { url, lang }
   onSubtitleFound: (cb) => {
@@ -73,6 +94,13 @@ contextBridge.exposeInMainWorld("electron", {
     return () => ipcRenderer.removeListener("hianime-progress", h);
   },
   debugHiAnime: (args) => ipcRenderer.invoke("debug-hianime", args),
+
+  // Phimbud account (login stores only the session id, in the OS keychain)
+  phimbudLogin: (args) => ipcRenderer.invoke("phimbud-login", args),
+  phimbudLogout: () => ipcRenderer.invoke("phimbud-logout"),
+  phimbudStatus: () => ipcRenderer.invoke("phimbud-status"),
+  phimbudHome: () => ipcRenderer.invoke("phimbud-home"),
+  adultCatalog: () => ipcRenderer.invoke("adult-catalog"),
 
   // App version (from package.json via Electron)
   getAppVersion: () => ipcRenderer.invoke("get-app-version"),

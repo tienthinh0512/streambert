@@ -325,10 +325,9 @@ body,
 }
 
 .hero-type {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
-    letter-spacing: 3px;
-    text-transform: uppercase;
+    letter-spacing: 0.2px;
     color: var(--red);
     margin-bottom: 12px;
 }
@@ -391,8 +390,17 @@ body,
     font-weight: 600;
     cursor: pointer;
     border: none;
-    transition: all 0.2s;
+    transition:
+        background-color 0.18s ease,
+        color 0.18s ease,
+        border-color 0.18s ease,
+        box-shadow 0.18s ease,
+        transform 0.12s ease;
     letter-spacing: 0.5px;
+}
+
+.btn:active {
+    transform: translateY(1px);
 }
 
 .btn svg {
@@ -407,7 +415,6 @@ body,
 
 .btn-primary:hover {
     background: var(--red2);
-    box-shadow: var(--red-glow);
 }
 
 .btn-secondary {
@@ -450,6 +457,10 @@ body,
     display: flex;
     align-items: center;
     gap: 12px;
+}
+
+.section-title--with-action::after {
+    display: none;
 }
 
 .section-title::after {
@@ -497,14 +508,17 @@ body.no-anim *::after {
     overflow: hidden;
     background: var(--surface2);
     border: 1px solid var(--border);
-    transition: all 0.25s;
+    transition:
+        transform 0.22s ease,
+        border-color 0.22s ease,
+        box-shadow 0.22s ease;
     position: relative;
 }
 
 .card:hover {
-    transform: translateY(-4px) scale(1.02);
-    border-color: var(--red);
-    box-shadow: var(--red-glow);
+    transform: translateY(-4px);
+    border-color: color-mix(in srgb, var(--red) 55%, var(--border));
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
 }
 
 .card-poster {
@@ -564,7 +578,7 @@ body.no-anim *::after {
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: var(--red-glow);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
 }
 
 .card-play svg {
@@ -4056,4 +4070,1005 @@ html[data-win-titlebar][data-maximized] .main {
 
 .episode-check-item:hover {
     color: var(--text) !important;
+}
+
+/* ── Home entrance motion (staggered; respects reduced motion) ────────── */
+.fade-in.home-page {
+    animation: none; /* replaced by the staggered reveal below */
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .home-page > * {
+        animation: home-rise 0.5s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+    }
+    .home-page > *:nth-child(1) { animation-delay: 0.02s; }
+    .home-page > *:nth-child(2) { animation-delay: 0.07s; }
+    .home-page > *:nth-child(3) { animation-delay: 0.12s; }
+    .home-page > *:nth-child(4) { animation-delay: 0.17s; }
+    .home-page > *:nth-child(5) { animation-delay: 0.22s; }
+    .home-page > *:nth-child(6) { animation-delay: 0.27s; }
+    .home-page > *:nth-child(7) { animation-delay: 0.32s; }
+    .home-page > *:nth-child(8) { animation-delay: 0.37s; }
+    .home-page > *:nth-child(9) { animation-delay: 0.42s; }
+    .home-page > *:nth-child(10) { animation-delay: 0.47s; }
+}
+
+@keyframes home-rise {
+    from {
+        opacity: 0;
+        transform: translateY(16px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .home-page > * {
+        animation: none !important;
+    }
+    .card,
+    .btn {
+        transition: none !important;
+    }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   NETFLIX-STYLE HOME SCREEN
+   Canvas: #141414 | Accent: #E50914 | Crisp 16:9 landscape rows + Top 10
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.main:has(.home-page) {
+    background: #141414;
+}
+
+.home-page {
+    background: #141414;
+    min-height: 100%;
+    padding-bottom: 72px;
+    --nf-bg: #141414;
+    --nf-card: #1c1c1c;
+    --nf-gutter: 48px;
+}
+
+/* ── Billboard Hero ────────────────────────────────────────────────────── */
+.nf-hero {
+    position: relative;
+    width: 100%;
+    height: clamp(540px, 76vh, 800px);
+    overflow: hidden;
+    background: #141414;
+    isolation: isolate;
+}
+
+.nf-hero-bg {
+    position: absolute;
+    inset: 0;
+    background-size: cover;
+    background-position: center 22%;
+    animation: nf-hero-fade 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes nf-hero-fade {
+    from {
+        opacity: 0.35;
+        transform: scale(1.025);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+.nf-hero-vignette {
+    position: absolute;
+    inset: 0;
+    background:
+        linear-gradient(
+            90deg,
+            rgba(20, 20, 20, 0.92) 0%,
+            rgba(20, 20, 20, 0.68) 34%,
+            rgba(20, 20, 20, 0.22) 60%,
+            rgba(20, 20, 20, 0.05) 100%
+        ),
+        linear-gradient(
+            0deg,
+            #141414 0%,
+            rgba(20, 20, 20, 0.85) 14%,
+            rgba(20, 20, 20, 0.32) 34%,
+            transparent 58%
+        ),
+        linear-gradient(
+            180deg,
+            rgba(20, 20, 20, 0.48) 0%,
+            transparent 18%
+        );
+    pointer-events: none;
+}
+
+.nf-hero-content {
+    position: absolute;
+    left: var(--nf-gutter);
+    bottom: 128px;
+    max-width: min(620px, 56vw);
+    z-index: 2;
+}
+
+.nf-hero-title {
+    font-family: var(--font-body);
+    font-size: clamp(38px, 4.4vw, 62px);
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.025em;
+    color: #ffffff;
+    text-shadow: 0 4px 24px rgba(0, 0, 0, 0.72);
+    margin: 0 0 14px;
+    text-wrap: balance;
+}
+
+.nf-hero-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    font-size: 14px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.88);
+    margin-bottom: 14px;
+}
+
+.nf-hero-rank-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 600;
+    color: #ffffff;
+}
+
+.nf-hero-rank-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #e50914;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 3px;
+    letter-spacing: 0.03em;
+}
+
+.nf-hero-rating {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: #46d369;
+    font-weight: 600;
+}
+
+.nf-hero-cert {
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    border-radius: 3px;
+    padding: 1px 6px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: rgba(255, 255, 255, 0.9);
+}
+
+.nf-hero-genres {
+    color: rgba(255, 255, 255, 0.72);
+    font-weight: 400;
+}
+
+.nf-hero-overview {
+    font-size: 15px;
+    line-height: 1.52;
+    color: rgba(255, 255, 255, 0.86);
+    text-shadow: 0 1px 10px rgba(0, 0, 0, 0.7);
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin: 0 0 24px;
+    max-width: 56ch;
+}
+
+.nf-hero-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.nf-btn-play,
+.nf-btn-info {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    height: 46px;
+    padding: 0 28px;
+    border-radius: 6px;
+    border: none;
+    font-family: var(--font-body);
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+        background-color 0.16s ease,
+        transform 0.14s ease,
+        opacity 0.16s ease;
+}
+
+.nf-btn-play {
+    background: #ffffff;
+    color: #141414;
+}
+
+.nf-btn-play svg {
+    width: 18px;
+    height: 18px;
+}
+
+.nf-btn-play:hover {
+    background: rgba(255, 255, 255, 0.82);
+}
+
+.nf-btn-play:active {
+    transform: scale(0.98);
+}
+
+.nf-btn-info {
+    background: rgba(109, 109, 110, 0.68);
+    color: #ffffff;
+    backdrop-filter: blur(8px);
+}
+
+.nf-btn-info:hover {
+    background: rgba(109, 109, 110, 0.45);
+}
+
+.nf-btn-info:active {
+    transform: scale(0.98);
+}
+
+.nf-hero-controls {
+    position: absolute;
+    right: var(--nf-gutter);
+    bottom: 132px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    z-index: 2;
+}
+
+.nf-hero-nav {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    background: rgba(20, 20, 20, 0.55);
+    color: rgba(255, 255, 255, 0.85);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition:
+        background-color 0.16s ease,
+        border-color 0.16s ease,
+        color 0.16s ease;
+}
+
+.nf-hero-nav:hover {
+    background: rgba(255, 255, 255, 0.18);
+    border-color: #ffffff;
+    color: #ffffff;
+}
+
+.nf-hero-indicators {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.nf-hero-dot {
+    width: 16px;
+    height: 3px;
+    border: none;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.32);
+    cursor: pointer;
+    padding: 0;
+    transition:
+        width 0.2s ease,
+        background-color 0.2s ease;
+}
+
+.nf-hero-dot--active {
+    width: 28px;
+    background: #e50914;
+}
+
+/* ── Rows Stack (overlaps hero bottom vignette smoothly) ───────────────── */
+.nf-rows-stack {
+    position: relative;
+    z-index: 3;
+    margin-top: -86px;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+}
+
+/* ── Region Switch (VN / Worldwide) ────────────────────────────────────── */
+.nf-region-switch {
+    display: inline-flex;
+    margin-left: auto;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 6px;
+    padding: 2px;
+    gap: 2px;
+    flex-shrink: 0;
+}
+
+.nf-region-btn {
+    padding: 5px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    font-family: var(--font-body);
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.68);
+    transition:
+        background-color 0.15s ease,
+        color 0.15s ease;
+}
+
+.nf-region-btn:hover {
+    color: #ffffff;
+}
+
+.nf-region-btn--active {
+    background: #e50914;
+    color: #ffffff;
+}
+
+/* ── Netflix Row ───────────────────────────────────────────────────────── */
+.nf-row {
+    position: relative;
+}
+
+.nf-row-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 var(--nf-gutter);
+    margin-bottom: 10px;
+}
+
+.nf-row-title {
+    font-family: var(--font-body);
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: #e5e5e5;
+    margin: 0;
+    line-height: 1.25;
+}
+
+.nf-row-title-accent {
+    color: #e50914;
+}
+
+.nf-row-stage {
+    position: relative;
+}
+
+.nf-row-track {
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 24px var(--nf-gutter) 44px;
+    margin: -18px 0 -30px;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    scroll-behavior: smooth;
+}
+
+.nf-row-track::-webkit-scrollbar {
+    display: none;
+}
+
+/* ── Edge Scroll Arrows ────────────────────────────────────────────────── */
+.nf-row-arrow {
+    position: absolute;
+    top: 6px;
+    bottom: 14px;
+    width: 48px;
+    border: none;
+    background: rgba(20, 20, 20, 0.68);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 30;
+    opacity: 0;
+    transition:
+        opacity 0.18s ease,
+        background-color 0.16s ease;
+}
+
+.nf-row-stage:hover .nf-row-arrow,
+.nf-row-stage:focus-within .nf-row-arrow {
+    opacity: 1;
+}
+
+.nf-row-arrow:hover {
+    background: rgba(20, 20, 20, 0.88);
+}
+
+.nf-row-arrow--left {
+    left: 0;
+    border-top-right-radius: 6px;
+    border-bottom-right-radius: 6px;
+}
+
+.nf-row-arrow--right {
+    right: 0;
+    border-top-left-radius: 6px;
+    border-bottom-left-radius: 6px;
+}
+
+/* ── 16:9 Landscape Card + Hover Expand ────────────────────────────────── */
+.nf-card {
+    position: relative;
+    overflow: hidden;
+    flex: 0 0 clamp(232px, 21vw, 296px);
+    border-radius: 6px;
+    background: var(--nf-card);
+    cursor: pointer;
+    transform-origin: center center;
+    transition:
+        transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+        box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    z-index: 1;
+    outline: none;
+}
+
+.nf-card:first-child {
+    transform-origin: left center;
+}
+
+.nf-card:last-child {
+    transform-origin: right center;
+}
+
+.nf-card:hover,
+.nf-card:focus-visible,
+.nf-card:focus-within {
+    transform: scale(1.12) translateY(-6px);
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.82);
+    z-index: 25;
+}
+
+.nf-card-media {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: 6px;
+    overflow: hidden;
+    background: #202020;
+}
+
+.nf-card:hover .nf-card-media,
+.nf-card:focus-within .nf-card-media {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+.nf-card-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.nf-card-placeholder {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.55);
+    background: linear-gradient(135deg, #242424 0%, #161616 100%);
+}
+
+.nf-card-vignette {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        0deg,
+        rgba(20, 20, 20, 0.55) 0%,
+        transparent 45%
+    );
+    pointer-events: none;
+}
+
+.nf-card-unreleased {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    background: rgba(20, 20, 20, 0.82);
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+}
+
+.nf-card-anime {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    background: rgba(229, 9, 20, 0.9);
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+}
+
+.nf-card-ep {
+    position: absolute;
+    bottom: 10px;
+    left: 10px;
+    padding: 2px 7px;
+    border-radius: 3px;
+    background: rgba(20, 20, 20, 0.82);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.nf-card-progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 4px;
+    background: rgba(255, 255, 255, 0.28);
+}
+
+.nf-card-progress-fill {
+    height: 100%;
+    background: #e50914;
+}
+
+/* Hover info panel revealed beneath the 16:9 media */
+.nf-card-panel {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 10px 12px 12px;
+    background: linear-gradient(
+        0deg,
+        rgba(20, 20, 20, 0.96) 0%,
+        rgba(20, 20, 20, 0.78) 55%,
+        transparent 100%
+    );
+    border-bottom-left-radius: 6px;
+    border-bottom-right-radius: 6px;
+    opacity: 0;
+    transform: translateY(8px);
+    transition:
+        opacity 0.18s ease,
+        transform 0.18s ease;
+    pointer-events: none;
+    z-index: 5;
+}
+
+.nf-card:hover .nf-card-panel,
+.nf-card:focus-within .nf-card-panel {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+}
+
+.nf-card-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.nf-icon-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(255, 255, 255, 0.55);
+    background: rgba(42, 42, 42, 0.85);
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition:
+        background-color 0.14s ease,
+        border-color 0.14s ease,
+        transform 0.14s ease;
+}
+
+.nf-icon-btn:hover {
+    border-color: #ffffff;
+    background: rgba(255, 255, 255, 0.16);
+}
+
+.nf-icon-btn--play {
+    background: #ffffff;
+    border-color: #ffffff;
+    color: #141414;
+}
+
+.nf-icon-btn--play svg {
+    width: 13px;
+    height: 13px;
+    margin-left: 1px;
+}
+
+.nf-icon-btn--play:hover {
+    background: rgba(255, 255, 255, 0.85);
+}
+
+.nf-icon-btn--sm {
+    width: 28px;
+    height: 28px;
+}
+
+.nf-card-score {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #46d369;
+}
+
+.nf-card-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #f2f2f2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-bottom: 4px;
+}
+
+.nf-card-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+    color: rgba(255, 255, 255, 0.62);
+}
+
+.nf-card-cert {
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 3px;
+    padding: 0 5px;
+    font-size: 10px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.82);
+}
+
+.nf-card-cert--restricted {
+    border-color: #e50914;
+    color: #ff6b72;
+}
+
+.nf-card-type {
+    color: rgba(255, 255, 255, 0.55);
+}
+
+/* ── Top 10 Row (Iconic Netflix Outlined SVG Numbers) ──────────────────── */
+.top10-section {
+    position: relative;
+}
+
+.top10-scroll {
+    display: flex;
+    gap: 14px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 16px var(--nf-gutter) 24px;
+    margin: -10px 0 -16px;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    scroll-behavior: smooth;
+}
+
+.top10-scroll::-webkit-scrollbar {
+    display: none;
+}
+
+.top10-item {
+    position: relative;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: flex-end;
+    cursor: pointer;
+    outline: none;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.top10-item:hover,
+.top10-item:focus-visible,
+.top10-item:focus-within {
+    transform: scale(1.06) translateY(-4px);
+    z-index: 20;
+}
+
+.top10-rank-svg {
+    width: 82px;
+    height: 144px;
+    margin-right: -18px;
+    flex-shrink: 0;
+    overflow: visible;
+    user-select: none;
+}
+
+.top10-rank-svg--double {
+    width: 114px;
+    margin-right: -16px;
+}
+
+.top10-rank-text {
+    font-family: var(--font-display);
+    font-size: 156px;
+    font-weight: 700;
+    fill: #141414;
+    stroke: rgba(255, 255, 255, 0.48);
+    stroke-width: 3.5px;
+    paint-order: stroke fill;
+    letter-spacing: -0.04em;
+}
+
+.top10-item:hover .top10-rank-text,
+.top10-item:focus-within .top10-rank-text {
+    stroke: rgba(255, 255, 255, 0.85);
+}
+
+.top10-poster {
+    position: relative;
+    width: 132px;
+    aspect-ratio: 2 / 3;
+    border-radius: 6px;
+    overflow: hidden;
+    background: #202020;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+    flex-shrink: 0;
+}
+
+.top10-poster img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.top10-noimg {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.55);
+    padding: 10px;
+    text-align: center;
+}
+
+.top10-poster-overlay {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        0deg,
+        rgba(20, 20, 20, 0.94) 0%,
+        rgba(20, 20, 20, 0.45) 48%,
+        transparent 100%
+    );
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 10px;
+    opacity: 0;
+    transition: opacity 0.18s ease;
+}
+
+.top10-item:hover .top10-poster-overlay,
+.top10-item:focus-within .top10-poster-overlay {
+    opacity: 1;
+}
+
+.top10-poster-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+
+.top10-poster-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: #ffffff;
+    line-height: 1.25;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.top10-poster-year {
+    font-size: 10.5px;
+    color: rgba(255, 255, 255, 0.65);
+    margin-top: 2px;
+}
+
+/* ── Focus-visible & Reduced Motion ────────────────────────────────────── */
+.nf-btn-play:focus-visible,
+.nf-btn-info:focus-visible,
+.nf-hero-nav:focus-visible,
+.nf-hero-dot:focus-visible,
+.nf-region-btn:focus-visible,
+.nf-row-arrow:focus-visible,
+.nf-icon-btn:focus-visible,
+.nf-card:focus-visible,
+.top10-item:focus-visible {
+    outline: 2px solid #ffffff;
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nf-hero-bg {
+        animation: none !important;
+    }
+    .nf-card,
+    .nf-card-actions,
+    .top10-item,
+    .top10-poster-overlay,
+    .nf-row-arrow,
+    .nf-btn-play,
+    .nf-btn-info,
+    .nf-hero-dot {
+        transition: none !important;
+    }
+    .nf-card:hover,
+    .nf-card:focus-visible,
+    .nf-card:focus-within,
+    .top10-item:hover,
+    .top10-item:focus-visible,
+    .top10-item:focus-within {
+        transform: none !important;
+    }
+    .nf-row-track,
+    .top10-scroll {
+        scroll-behavior: auto !important;
+    }
+}
+
+/* Clickable section title (opens full category list) */
+.nf-title-btn {
+    background: none;
+    border: none;
+    padding: 0;
+    margin: 0;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    text-align: left;
+}
+.nf-title-btn:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+/* Hidden 18+ section */
+.adult-sites {
+    padding-top: 4px;
+}
+.adult-sites-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 0 var(--nf-gutter, 48px) 28px;
+}
+.adult-site {
+    padding: 14px 22px;
+    border-radius: 10px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--font-body);
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+    transition:
+        border-color 0.16s ease,
+        background-color 0.16s ease;
+}
+.adult-site:hover {
+    border-color: var(--red);
+    background: color-mix(in srgb, var(--red) 12%, var(--surface2));
+}
+
+/* 18+ API rows (Pornhub / JavHD) */
+.adult-api-row {
+    padding: 4px 0 8px;
+}
+.adult-media-grid {
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0 var(--nf-gutter, 48px) 20px;
+    scrollbar-width: none;
+}
+.adult-media-grid::-webkit-scrollbar {
+    display: none;
+}
+.adult-media {
+    flex: 0 0 200px;
+    background: transparent;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    text-align: left;
+}
+.adult-media img,
+.adult-media-noimg {
+    width: 200px;
+    height: 112px;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    display: block;
+    background: var(--surface2);
+    transition:
+        transform 0.18s ease,
+        border-color 0.18s ease;
+}
+.adult-media:hover img,
+.adult-media:hover .adult-media-noimg {
+    transform: scale(1.04);
+    border-color: var(--red);
+}
+.adult-media-title {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 12px;
+    color: var(--text2);
+    margin-top: 6px;
+    line-height: 1.3;
 }

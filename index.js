@@ -32,6 +32,10 @@ if (process.env.STREAMBERT_LOW_RAM === "1") {
   console.log("STREAMBERT_LOW_RAM mode off");
 }
 
+// Embed players (CloudBeta, streamfree, …) live in iframes and Chromium blocks
+// their autoplay without a gesture inside that frame. Allow it app-wide.
+app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
+
 // -- Startup benchmark ---------------------------------------------------------
 const _t0 = Date.now();
 const _bench = (label) =>
@@ -44,8 +48,79 @@ const storageIpc = require("./src/ipc/storage");
 const downloadsIpc = require("./src/ipc/downloads");
 const subtitlesIpc = require("./src/ipc/subtitles");
 const hianimeIpc = require("./src/ipc/hianime");
+const phimbudIpc = require("./src/ipc/phimbud");
+const adultIpc = require("./src/ipc/adult");
 const playerIpc = require("./src/ipc/player");
 const discordRpc = require("./src/ipc/discordRpc");
+const logger = require("./src/ipc/logger");
+
+// -- Logging / tracing ---------------------------------------------------------
+// Instrument IPC and every WebContents before any handlers are registered.
+logger.instrumentIpc(ipcMain);
+logger.receiveRendererLogs(ipcMain);
+
+app.on("web-contents-created", (_event, wc) => {
+  const type = (() => {
+    try {
+      return wc.getType();
+    } catch {
+      return "?";
+    }
+  })();
+  const log = logger.create(`wc:${type}`);
+  const url = () => {
+    try {
+      return wc.getURL();
+    } catch {
+      return "";
+    }
+  };
+  wc.on("did-start-loading", () => log.info("start-loading", { url: url() }));
+  wc.on("did-stop-loading", () => log.info("stop-loading", { url: url() }));
+  wc.on("did-finish-load", () => log.info("finish-load", { url: url() }));
+  wc.on("did-fail-load", (_e, code, desc, failedUrl, isMainFrame) =>
+    log.warn("fail-load", { code, desc, url: failedUrl, isMainFrame }),
+  );
+  wc.on("did-navigate", (_e, navUrl) => log.info("navigate", { url: navUrl }));
+  wc.on("did-navigate-in-page", (_e, navUrl, isMainFrame) => {
+    if (isMainFrame) log.debug("navigate-in-page", { url: navUrl });
+  });
+  wc.on("console-message", (_e, levelOrDetails, message, line, source) => {
+    // Electron ≥30 passes a details object; older passes discrete args.
+    const d =
+      levelOrDetails && typeof levelOrDetails === "object"
+        ? levelOrDetails
+        : { level: levelOrDetails, message, line, sourceId: source };
+    const text = String(d.message || "");
+    // Skip spam like "[object Object],[object Object],…" from minified players.
+    if (/^(\[object Object\],?\s*)+$/.test(text.trim())) return;
+    log.debug("console", {
+      level: d.level,
+      message: text.slice(0, 400),
+      source: d.sourceId || d.source,
+      line: d.lineNumber ?? d.line,
+    });
+  });
+  wc.on("render-process-gone", (_e, details) =>
+    log.error("render-process-gone", details),
+  );
+  wc.on("unresponsive", () => log.warn("unresponsive", { url: url() }));
+  wc.on("responsive", () => log.info("responsive", { url: url() }));
+  wc.on("preload-error", (_e, preload, error) =>
+    log.error("preload-error", { preload, error: String(error) }),
+  );
+});
+
+process.on("uncaughtException", (err) => {
+  logger.create("process").error("uncaughtException", {
+    error: String(err?.stack || err),
+  });
+});
+process.on("unhandledRejection", (reason) => {
+  logger.create("process").error("unhandledRejection", {
+    error: String(reason?.stack || reason),
+  });
+});
 
 // -- Ad/tracker block list -----------------------------------------------------
 const BLOCKED_HOSTS = [
@@ -484,6 +559,27 @@ function setupSession(playerSession, trailerSession) {
     },
   );
 
+  // Report m3u8 outcomes so the renderer can fail over when a player's stream is
+  // dead (e.g. a provider returning 404 for its HLS manifest).
+  const reportStream = (details) => {
+    try {
+      const mw = getMainWindow();
+      if (!mw || mw.isDestroyed()) return;
+      if (details.statusCode >= 400) {
+        mw.webContents.send("stream-error", {
+          url: details.url,
+          status: details.statusCode,
+        });
+      } else if (details.statusCode >= 200) {
+        mw.webContents.send("stream-ok", { url: details.url });
+      }
+    } catch {}
+  };
+  playerSession.webRequest.onCompleted(
+    { urls: ["*://*/*.m3u8*", "*://*/*.m3u8"] },
+    reportStream,
+  );
+
   // YouTube consent cookie → suppress consent gate (trailer session only)
   setYoutubeConsentCookies(trailerSession);
 }
@@ -586,6 +682,39 @@ function createWindow() {
     }
   });
 
+  // Optional screenshot for docs/QA: STREAMBERT_SHOT=/path.png (dev only).
+  if (process.env.STREAMBERT_SHOT) {
+    mainWindow.webContents.on("console-message", (_e, level, message) => {
+      console.log("[renderer]", level, message);
+    });
+    mainWindow.webContents.once("did-finish-load", () => {
+      const delay = Number(process.env.STREAMBERT_SHOT_DELAY || 9000);
+      setTimeout(async () => {
+        try {
+          if (process.env.STREAMBERT_SHOT_VIEW === "settings") {
+            await mainWindow.webContents.executeJavaScript(
+              `(() => { const b=[...document.querySelectorAll('.sidebar-btn,button')].find(x=>/Settings|Cài đặt/i.test(x.textContent||'')); if(b){b.click(); return !!b;} return false; })()`,
+            );
+            await new Promise((r) => setTimeout(r, 1800));
+          }
+          if (process.env.STREAMBERT_SHOT_CHECK) {
+            const has = await mainWindow.webContents.executeJavaScript(
+              `(() => { const t=document.body.innerText||""; return {sub:t.includes("Hiển thị phụ đề")||t.includes("Cỡ chữ")||t.includes("Subtitle appearance"), trending:t.includes("Phim thịnh hành")||t.includes("Trending")}; })()`,
+            );
+            console.log("[check]", JSON.stringify(has));
+          }
+          const img = await mainWindow.webContents.capturePage();
+          require("fs").writeFileSync(process.env.STREAMBERT_SHOT, img.toPNG());
+          console.log("[shot] saved", process.env.STREAMBERT_SHOT);
+        } catch (e) {
+          console.log("[shot] failed", e && e.message);
+        } finally {
+          app.quit();
+        }
+      }, delay);
+    });
+  }
+
   // Intercept close if downloads are active
   let closeResponsePending = false;
   mainWindow.on("close", (e) => {
@@ -621,6 +750,8 @@ subtitlesIpc.register({
   saveDownloads: downloadsIpc.saveDownloads,
 });
 hianimeIpc.register();
+phimbudIpc.register();
+adultIpc.register();
 playerIpc.register(getMainWindow, {
   writeSecretMigration: storageIpc.writeSecretMigration,
 });
@@ -813,6 +944,8 @@ if (!gotTheLock) {
   });
 
   app.whenReady().then(() => {
+    logger.init();
+    logger.create("app").info("app ready", { bootMs: Date.now() - _t0 });
     _bench("app ready");
     createWindow();
   });

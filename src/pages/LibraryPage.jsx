@@ -6,6 +6,7 @@ import { EyeIcon, WatchedIcon } from "../components/Icons";
 import { useRatings, getRatingForItem } from "../utils/useRatings";
 import { isRestricted } from "../utils/ageRating";
 import { storage, STORAGE_KEYS } from "../utils/storage";
+import { groupBySeries } from "../utils/history";
 
 export default function LibraryPage({
   history,
@@ -24,6 +25,7 @@ export default function LibraryPage({
     [inProgress, saved],
   );
   const { ratingsMap, ageLimitSetting } = useRatings(allItems);
+  const groupedHistory = useMemo(() => groupBySeries(history), [history]);
 
   const [sort, setSort] = useState(
     () => storage.get(STORAGE_KEYS.LIBRARY_SORT) || "manual",
@@ -119,11 +121,11 @@ export default function LibraryPage({
         </div>
       )}
 
-      {history.length > 0 && (
+      {groupedHistory.length > 0 && (
         <div className="library-section">
           <div className="library-section-title">{t("library.watchHistory")}</div>
           <div className="history-rows">
-            {history.map((item, i) => {
+            {groupedHistory.map((item) => {
               const pk =
                 item.media_type === "movie"
                   ? `movie_${item.id}`
@@ -131,7 +133,7 @@ export default function LibraryPage({
               const isWatched = !!watched?.[pk];
               return (
                 <div
-                  key={`${pk}_${item.watchedAt}`}
+                  key={`${item.media_type}_${item.id}`}
                   className="history-row"
                   onClick={() => onSelect(item)}
                 >

@@ -1,6 +1,7 @@
 // ── Shared subtitle helpers ───────────────────────────────────────────────────
 
 export const SUBTITLE_LANGUAGES = [
+  { code: "vi", label: "Vietnamese" },
   { code: "en", label: "English" },
   { code: "de", label: "German" },
   { code: "fr", label: "French" },

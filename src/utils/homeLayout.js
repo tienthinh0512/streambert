@@ -5,9 +5,18 @@ import { storage } from "./storage";
 
 export const HOME_ROWS = [
   { id: "continue", label: "Continue Watching" },
-  { id: "recommended", label: "Recommended for You" },
+  { id: "top10", labelKey: "home.rows.top10" },
   { id: "trendingMovies", label: "Trending Movies" },
   { id: "trendingTV", label: "Trending Series" },
+  { id: "because", labelKey: "home.rows.becauseLabel" },
+  { id: "recommended", label: "Recommended for You" },
+  { id: "vnMovies", labelKey: "home.rows.vnMovies" },
+  { id: "kDrama", labelKey: "home.rows.kDrama" },
+  { id: "cDrama", labelKey: "home.rows.cDrama" },
+  { id: "animation", labelKey: "home.rows.animation" },
+  { id: "cnAnimation", labelKey: "home.rows.cnAnimation" },
+  { id: "adult", labelKey: "home.rows.adult" },
+  { id: "vnTheater", labelKey: "home.rows.vnTheater" },
   { id: "topRated", label: "Top Rated" },
 ];
 

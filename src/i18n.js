@@ -3,10 +3,12 @@ import { initReactI18next } from "react-i18next";
 import { storage, STORAGE_KEYS } from "./utils/storage";
 import en from "./locales/en/translation.json";
 import de from "./locales/de/translation.json";
+import vi from "./locales/vi/translation.json";
 
 // Add a new language here after creating src/locales/<code>/translation.json.
 // The label is shown in its own language and is intentionally not translated.
 export const UI_LANGUAGES = [
+  { value: "vi", label: "Tiếng Việt" },
   { value: "en", label: "English" },
   { value: "de", label: "Deutsch" },
 ];
@@ -26,6 +28,7 @@ i18n.use(initReactI18next).init({
   resources: {
     en: { translation: en },
     de: { translation: de },
+    vi: { translation: vi },
   },
   lng: resolveLanguage(storage.get(STORAGE_KEYS.UI_LANG)),
   fallbackLng: "en",

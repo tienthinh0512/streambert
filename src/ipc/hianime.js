@@ -12,6 +12,13 @@
 // curl-impersonate). If it is unavailable we fall back to Node's https module.
 
 const { app, ipcMain, net } = require("electron");
+const vietsub = require("./vietsub");
+const phimbud = require("./phimbud");
+const daophim = require("./daophim");
+const auraflix = require("./auraflix");
+const hoathinh4k = require("./hoathinh4k");
+const hhkungfu = require("./hhkungfu");
+const logger = require("./logger");
 const https = require("https");
 const http = require("http");
 const fs = require("fs");
@@ -82,7 +89,14 @@ async function assertPublicUrl(urlStr) {
   if (host === "localhost" || host.endsWith(".localhost")) {
     throw new Error("Blocked address");
   }
-  const addrs = await dns.lookup(host, { all: true });
+  let addrs;
+  try {
+    addrs = await dns.lookup(host, { all: true });
+  } catch {
+    // Node's resolver can fail for DoH-only / Chromium-resolvable hosts.
+    // Let Chromium (net.fetch) resolve it, rather than 403 the request.
+    return u;
+  }
   if (!addrs.length || addrs.some((a) => isPrivateIp(a.address))) {
     throw new Error("Blocked address");
   }
@@ -509,7 +523,11 @@ let _serverToken = crypto.randomBytes(24).toString("hex");
 let _currentVideoUrl = null;
 let _currentVideoReferer = BASE_URL + "/";
 let _currentVideoSubtitle = null;
+let _currentVideoSubtitleText = null;
+let _currentSubtitleFontSize = "medium";
+let _currentSubtitleBg = "semi";
 let _currentVideoStartTime = 0;
+let _currentDeobfuscate = false;
 
 function proxied(u) {
   return `/proxy?t=${_serverToken}&url=${encodeURIComponent(u)}`;
@@ -530,8 +548,43 @@ function jsonForScript(v) {
     .replace(new RegExp("[\\u2028\\u2029]", "g"), "");
 }
 
+// Phimbud (and similar) obfuscates the URIs inside HLS playlists too (keys and
+// segments), not just the initial URL. Reproduce the APK's HlsUrls.unobfuscate
+// (rot6 + strict base64) so the proxy requests the real names.
+function deobfuscateUrl(url) {
+  if (typeof url !== "string" || !/^https?:/i.test(url)) return url;
+  const slash = url.lastIndexOf("/");
+  if (slash < 0) return url;
+  const filename = url.slice(slash + 1);
+  const dot = filename.indexOf(".");
+  const before = dot < 0 ? filename : filename.slice(0, dot);
+  const after = dot < 0 ? "" : filename.slice(dot + 1);
+  if (!before || after === "m3u8") return url;
+  let rotated = "";
+  for (const ch of before) {
+    const c = ch.charCodeAt(0);
+    if (c >= 97 && c < 123) rotated += String.fromCharCode(((c - 97 + 6) % 26) + 97);
+    else if (c >= 65 && c < 91) rotated += String.fromCharCode(((c - 65 + 6) % 26) + 65);
+    else rotated += ch;
+  }
+  if (rotated.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(rotated)) {
+    return url;
+  }
+  try {
+    const decoded = Buffer.from(rotated, "base64").toString("latin1");
+    if (!decoded || /[\x00-\x08\x0B\x0C\x0E-\x1F]/.test(decoded)) return url;
+    return url.slice(0, slash + 1) + decoded + (after ? "." + after : "");
+  } catch {
+    return url;
+  }
+}
+
 function rewritePlaylist(text, playlistUrl) {
-  const abs = (u) => new URL(u, playlistUrl).href;
+  const abs = (u) => {
+    let href = new URL(u, playlistUrl).href;
+    if (_currentDeobfuscate) href = deobfuscateUrl(href);
+    return href;
+  };
   return text
     .split(/\r?\n/)
     .map((line) => {
@@ -548,19 +601,34 @@ function rewritePlaylist(text, playlistUrl) {
     .join("\n");
 }
 
-function buildPlayerHtml(videoUrl, startTime, subtitleUrl, nonce) {
-  const track = subtitleUrl
-    ? `<track kind="subtitles" src="${escapeHtmlAttr(proxied(subtitleUrl))}" srclang="en" label="Subtitles" default>`
-    : "";
+function buildPlayerHtml(videoUrl, startTime, subtitleUrl, subtitleText, nonce) {
+  const fsMap = { small: "15px", medium: "21px", large: "30px", huge: "42px" };
+  const bgMap = {
+    none: "transparent",
+    semi: "rgba(0,0,0,0.55)",
+    solid: "rgba(0,0,0,0.85)",
+  };
+  const cueFont = fsMap[_currentSubtitleFontSize] || fsMap.medium;
+  const cueBg = bgMap[_currentSubtitleBg] || bgMap.semi;
+  const cueCss = `::cue{color:#fff;font-size:${cueFont};line-height:1.35;background-color:${cueBg};font-family:'DM Sans',system-ui,sans-serif;text-shadow:0 1px 2px rgba(0,0,0,.9);}`;
+  let track = "";
+  if (subtitleText) {
+    track = `<track id="subtrack" kind="subtitles" srclang="vi" label="Tiếng Việt" default>`;
+  } else if (subtitleUrl) {
+    track = `<track kind="subtitles" src="${escapeHtmlAttr(proxied(subtitleUrl))}" srclang="en" label="Subtitles" default>`;
+  }
   const start = Number.isFinite(Number(startTime)) ? Number(startTime) : 0;
   return `<!DOCTYPE html>
 <html><head><meta charset="utf-8">
 <style>*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;background:#000;overflow:hidden}video{width:100%;height:100%;object-fit:contain;display:block}</style>
+<style id="cue-style">${cueCss}</style>
 </head><body>
 <video id="v" controls playsinline autoplay>${track}</video>
 <script nonce="${nonce}" src="/hls.js?t=${_serverToken}"></script>
 <script nonce="${nonce}">
   const video=document.getElementById('v');
+  const subText=${jsonForScript(subtitleText || null)};
+  if(subText){const t=document.getElementById('subtrack');if(t){t.src=URL.createObjectURL(new Blob([subText],{type:'text/vtt'}));}}
   const src=${jsonForScript(proxied(videoUrl))};
   const startTime=${start};
   if(window.Hls&&Hls.isSupported()){
@@ -580,7 +648,7 @@ function buildPlayerHtml(videoUrl, startTime, subtitleUrl, nonce) {
 </body></html>`;
 }
 
-async function proxyRequest(target, req, res, hops = 0) {
+async function proxyRequest(target, req, res) {
   let targetUrl;
   try {
     targetUrl = await assertPublicUrl(target);
@@ -589,113 +657,134 @@ async function proxyRequest(target, req, res, hops = 0) {
     res.end();
     return;
   }
-  const lib = targetUrl.protocol === "https:" ? https : http;
+
+  // Fetch through Electron's Chromium network stack (net.fetch) rather than the
+  // Node https module: some stream hosts (Cloudflare-fronted, TLS-fingerprinted)
+  // reject Node's TLS handshake while accepting Chromium's. This is what made
+  // some sources (e.g. Phimbud) hang forever on the "loading" spinner even
+  // though the probe succeeded.
   const headers = {
     "User-Agent": USER_AGENT,
-    Referer: _currentVideoReferer,
     Accept: "*/*",
-    "Accept-Encoding": "identity",
   };
+  if (_currentVideoReferer) headers.Referer = _currentVideoReferer;
   if (req.headers["range"]) headers["Range"] = req.headers["range"];
 
-  const proxyReq = lib.request(
-    {
-      hostname: targetUrl.hostname,
-      port: targetUrl.port || undefined,
-      path: targetUrl.pathname + targetUrl.search,
-      method: "GET",
-      headers,
-      agent: lib === https ? httpsAgent : httpAgent,
-    },
-    (proxyRes) => {
-      const status = proxyRes.statusCode || 502;
-      if (
-        status >= 300 &&
-        status < 400 &&
-        proxyRes.headers.location &&
-        hops < 8
-      ) {
-        proxyRes.resume();
-        proxyRequest(
-          new URL(proxyRes.headers.location, target).href,
-          req,
-          res,
-          hops + 1,
-        );
-        return;
-      }
+  const init = { method: "GET", headers, redirect: "follow" };
+  if (_currentVideoReferer) {
+    // Chromium honours the `referrer` init; the Referer header alone may be
+    // stripped by the Fetch implementation. Set both to be safe.
+    init.referrer = _currentVideoReferer;
+    init.referrerPolicy = "unsafe-url";
+  }
+  let upstream;
+  try {
+    const doFetch =
+      net && typeof net.fetch === "function"
+        ? net.fetch
+        : (u, cfg) => fetch(u, cfg);
+    upstream = await doFetch(targetUrl.href, init);
+  } catch (e) {
+    console.log("[proxy] fetch error", targetUrl.href, String(e?.message || e));
+    if (!res.headersSent) res.writeHead(502);
+    res.end();
+    return;
+  }
 
-      const contentType = String(proxyRes.headers["content-type"] || "");
-      const isPlaylist =
-        /\.m3u8(\?|$)/i.test(targetUrl.pathname + targetUrl.search) ||
-        /mpegurl/i.test(contentType);
+  const status = upstream.status || 502;
+  let finalUrl = targetUrl.href;
+  try {
+    if (upstream.url) finalUrl = upstream.url;
+    await assertPublicUrl(finalUrl);
+  } catch {
+    if (!res.headersSent) res.writeHead(403);
+    res.end();
+    return;
+  }
 
-      if (isPlaylist && status === 200) {
-        const chunks = [];
-        let size = 0;
-        proxyRes.on("data", (c) => {
-          size += c.length;
-          if (size > MAX_TEXT_BYTES) {
-            proxyReq.destroy();
-            return;
-          }
-          chunks.push(c);
-        });
-        proxyRes.on("end", () => {
-          if (size > MAX_TEXT_BYTES) {
-            res.writeHead(502);
-            res.end();
-            return;
-          }
-          const text = Buffer.concat(chunks).toString("utf8");
-          let out = text;
-          try {
-            if (text.trimStart().startsWith("#EXTM3U")) {
-              out = rewritePlaylist(text, target);
-            }
-          } catch {
-            res.writeHead(502);
-            res.end();
-            return;
-          }
-          res.writeHead(200, {
-            "Content-Type": "application/vnd.apple.mpegurl",
-            "Cache-Control": "no-store",
-            "X-Content-Type-Options": "nosniff",
-          });
-          res.end(out);
-        });
-        proxyRes.on("error", () => {
-          if (!res.headersSent) res.writeHead(502);
-          res.end();
-        });
-        return;
-      }
+  const contentType = String(upstream.headers.get("content-type") || "");
+  const finalPath = (() => {
+    try {
+      const u = new URL(finalUrl);
+      return u.pathname + u.search;
+    } catch {
+      return finalUrl;
+    }
+  })();
+  const isPlaylist =
+    /\.m3u8(\?|$)/i.test(finalPath) || /mpegurl/i.test(contentType);
+  if (isPlaylist || status >= 400) {
+    console.log("[proxy]", status, contentType, finalPath.slice(0, 100));
+  }
 
-      const passHeaders = {};
-      for (const h of [
-        "content-type",
-        "content-length",
-        "content-range",
-        "accept-ranges",
-        "last-modified",
-        "etag",
-      ]) {
-        if (proxyRes.headers[h]) passHeaders[h] = proxyRes.headers[h];
+  if (isPlaylist && status === 200) {
+    let text;
+    try {
+      text = await upstream.text();
+      if (Buffer.byteLength(text) > MAX_TEXT_BYTES) throw new Error("too large");
+    } catch {
+      if (!res.headersSent) res.writeHead(502);
+      res.end();
+      return;
+    }
+    let out = text;
+    try {
+      if (text.trimStart().startsWith("#EXTM3U")) {
+        out = rewritePlaylist(text, finalUrl);
       }
-      passHeaders["Cache-Control"] = "no-store";
-      passHeaders["X-Content-Type-Options"] = "nosniff";
-      res.writeHead(status, passHeaders);
-      proxyRes.pipe(res);
-    },
-  );
-  proxyReq.on("error", () => {
+    } catch {
+      if (!res.headersSent) res.writeHead(502);
+      res.end();
+      return;
+    }
+    res.writeHead(200, {
+      "Content-Type": "application/vnd.apple.mpegurl",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+    res.end(out);
+    return;
+  }
+
+  const passHeaders = {};
+  for (const h of [
+    "content-type",
+    "content-length",
+    "content-range",
+    "accept-ranges",
+    "last-modified",
+    "etag",
+  ]) {
+    const v = upstream.headers.get(h);
+    if (v) passHeaders[h] = v;
+  }
+  passHeaders["Cache-Control"] = "no-store";
+  passHeaders["X-Content-Type-Options"] = "nosniff";
+  res.writeHead(status, passHeaders);
+
+  if (!upstream.body) {
+    res.end();
+    return;
+  }
+  let nodeStream;
+  try {
+    nodeStream = require("stream").Readable.fromWeb(upstream.body);
+  } catch {
+    // Fallback: buffer the body (only for small non-playlist responses).
+    try {
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      res.end(buf);
+    } catch {
+      res.end();
+    }
+    return;
+  }
+  nodeStream.on("error", () => {
     if (!res.headersSent) res.writeHead(502);
     res.end();
   });
-  proxyReq.setTimeout(20000, () => proxyReq.destroy());
-  res.on("close", () => proxyReq.destroy());
-  proxyReq.end();
+  res.on("close", () => nodeStream.destroy());
+  nodeStream.pipe(res);
 }
 
 let _hlsJs = null;
@@ -745,6 +834,7 @@ function getPlayerServer() {
             _currentVideoUrl || "",
             _currentVideoStartTime || 0,
             _currentVideoSubtitle,
+            _currentVideoSubtitleText,
             nonce,
           ),
         );
@@ -861,6 +951,15 @@ const asPosInt = (v, fallback) => {
 // ── IPC registration ──────────────────────────────────────────────────────────
 
 function register() {
+  // Hard cap for the scraped sources so a stalled host can never leave the
+  // renderer's loading screen spinning forever.
+  const withTimeout = (promise, ms, label) =>
+    Promise.race([
+      promise,
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error(`${label} timeout after ${ms}ms`)), ms),
+      ),
+    ]);
   ipcMain.handle("set-player-video", async (_, args = {}) => {
     const url = asString(args.url, 4096);
     const referer = asString(args.referer, 2048) || BASE_URL + "/";
@@ -872,7 +971,20 @@ function register() {
     _currentVideoUrl = url;
     _currentVideoReferer = referer;
     _currentVideoSubtitle = subtitle;
+    _currentVideoSubtitleText =
+      typeof args.subtitleText === "string"
+        ? args.subtitleText.slice(0, 4_000_000)
+        : null;
+    _currentSubtitleFontSize = ["small", "medium", "large", "huge"].includes(
+      args.subtitleFontSize,
+    )
+      ? args.subtitleFontSize
+      : "medium";
+    _currentSubtitleBg = ["none", "semi", "solid"].includes(args.subtitleBg)
+      ? args.subtitleBg
+      : "semi";
     _currentVideoStartTime = asPosInt(args.startTime, 0);
+    _currentDeobfuscate = args.deobfuscate === true;
     const server = await getPlayerServer();
     return {
       playerUrl: `http://127.0.0.1:${server.address().port}/player?t=${_serverToken}`,
@@ -880,8 +992,10 @@ function register() {
   });
 
   ipcMain.handle("resolve-hianime", async (event, args = {}) => {
+    const log = logger.create(`resolve:${args.source || "hianime"}`);
     // progress events drive the loading screen in the renderer
     const report = (stage) => {
+      log.info("stage", { stage });
       try {
         if (!event.sender.isDestroyed()) {
           event.sender.send("hianime-progress", { stage });
@@ -891,6 +1005,44 @@ function register() {
       }
     };
     try {
+      // Generic async resolver: Vietnamese sources (Vietsub / NguonC) dispatch
+      // here and reuse the same progress/loader pipeline as HiAnime.
+      if (args.source === "vietsub" || args.source === "nguonc") {
+        return await vietsub.resolveVietnamese(args.source, args, report);
+      }
+      if (args.source === "phimbud") {
+        return await phimbud.resolve(args, report);
+      }
+      if (args.source === "daophim") {
+        return await daophim.resolve(args, report);
+      }
+      if (args.source === "auraflix") {
+        return await auraflix.resolve(args, report);
+      }
+      if (args.source === "hoathinh4k") {
+        const r = await withTimeout(
+          hoathinh4k.resolve(args, report),
+          40000,
+          "hoathinh4k",
+        );
+        if (r.ok) return r;
+        // HoaHinh4K hides many titles behind a VIP wall for guests (the player
+        // embed is not in the HTML at all). HHKungFu carries the same Vietnamese
+        // donghua catalogue and its player is public, so try it before the app
+        // falls back to a non-Vietnamese source.
+        return await withTimeout(
+          hhkungfu.resolve(args, report),
+          30000,
+          "hhkungfu",
+        );
+      }
+      if (args.source === "hhkungfu") {
+        return await withTimeout(
+          hhkungfu.resolve(args, report),
+          30000,
+          "hhkungfu",
+        );
+      }
       const title = asString(args.title);
       if (!title) return { ok: false, error: "Missing title" };
       const isMovie = args.isMovie === true;

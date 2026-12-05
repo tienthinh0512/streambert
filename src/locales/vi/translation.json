@@ -1,0 +1,1042 @@
+{
+  "common": {"category": {
+    "sort": {
+      "default": "Mặc định",
+      "rating": "Đánh giá cao",
+      "year": "Mới nhất",
+      "title": "Tên A-Z"
+    }
+  },
+  
+    "close": "Đóng",
+    "save": "Lưu",
+    "movie": "Phim lẻ",
+    "series": "Phim bộ",
+    "back": "Quay lại",
+    "loadMore": "Tải thêm"
+  },
+  "sidebar": {
+    "back": "Quay lại (Ctrl+Z)",
+    "search": "Tìm kiếm  (⌘F)",
+    "home": "Trang chủ",
+    "library": "Thư viện & Lịch sử",
+    "downloads": "Tải xuống",
+    "remove": "Xoá",
+    "help": "Trợ giúp & Phím tắt (?)",
+    "settings": "Cài đặt",
+    "quit": "Thoát ứng dụng"
+  },
+  "library": {
+    "title": "Thư viện của tôi",
+    "subtitle": "Lịch sử xem, tiến trình và phim đã lưu",
+    "continueWatching": "Xem tiếp",
+    "watchlist": "Danh sách xem ({{count}})",
+    "watchHistory": "Lịch sử xem",
+    "removeFromHistory": "Xoá khỏi lịch sử",
+    "emptyTitle": "Chưa có gì ở đây",
+    "emptyText": "Bắt đầu xem một bộ phim hoặc series và lịch sử của bạn sẽ xuất hiện ở đây.",
+    "sort": {
+      "manual": "Thứ tự tuỳ chỉnh",
+      "title": "A-Z",
+      "rating": "Đánh giá cao",
+      "year": "Mới nhất trước"
+    }
+  },
+  "blocked": {
+    "title": "Quảng cáo & trình theo dõi đã chặn",
+    "sessionSummary_one": "Đã chặn {{count}} yêu cầu quảng cáo/theo dõi trong phiên này",
+    "sessionSummary_other": "Đã chặn {{count}} yêu cầu quảng cáo/theo dõi trong phiên này",
+    "startPlaying": "Bắt đầu phát nội dung để xem quảng cáo & trình theo dõi bị chặn.",
+    "empty": "Chưa chặn quảng cáo hay trình theo dõi nào, hãy phát thử nội dung.",
+    "alltime_one": "Tổng cộng: <strong>{{formatted}} yêu cầu quảng cáo & theo dõi</strong> đã chặn",
+    "alltime_other": "Tổng cộng: <strong>{{formatted}} yêu cầu quảng cáo & theo dõi</strong> đã chặn"
+  },
+  "settings": {
+    "uiLanguage": {
+      "title": "Ngôn ngữ giao diện",
+      "description": "Ngôn ngữ của menu và nút trong ứng dụng. Tách biệt với ngôn ngữ siêu dữ liệu bên dưới (điều khiển tiêu đề và mô tả từ TMDB).",
+      "system": "Theo hệ thống"
+    },
+    "ageLimit": {
+      "none": "Không giới hạn",
+      "a0": "0 — Mọi độ tuổi (G / FSK 0)",
+      "a7": "7 — Phù hợp gia đình (PG / FSK 6)",
+      "a12": "12 — Thiếu niên trở lên",
+      "a13": "13 — PG-13 và tương đương",
+      "a15": "15 — Thiếu niên lớn",
+      "a16": "16 — FSK 16 và tương đương",
+      "a17": "17 — R / 17+ và tương đương",
+      "a18": "18 — Chỉ người lớn (NC-17 / FSK 18)"
+    },
+    "reset": {
+      "title": "ĐẶT LẠI STREAMBERT?",
+      "description": "Thao tác này sẽ xoá vĩnh viễn mọi cài đặt, lịch sử xem, phim đã lưu, dữ liệu tiến trình và dữ liệu bộ nhớ đệm. Các tệp video đã tải của bạn sẽ <hl>không</hl> bị xoá.",
+      "confirm": "Có, đặt lại tất cả"
+    },
+    "common": {
+      "cannotBeUndone": "Không thể hoàn tác thao tác này.",
+      "cancel": "Huỷ",
+      "confirm": "Xác nhận",
+      "doneStatus": "✓ Xong",
+      "somethingWrong": "Đã xảy ra lỗi",
+      "working": "Đang xử lý…",
+      "savedCheck": "✓ Đã lưu",
+      "save": "Lưu"
+    },
+    "version": {
+      "couldNotReach": "Không thể kết nối tới {{name}}.",
+      "theUpdateServer": "máy chủ cập nhật",
+      "title": "Phiên bản ứng dụng",
+      "current": "Phiên bản hiện tại",
+      "checking": "Đang kiểm tra…",
+      "check": "Kiểm tra cập nhật",
+      "checkVia": "Kiểm tra cập nhật qua {{source}}",
+      "available": "🎉 Đã có v{{version}}. Cài đặt cập nhật",
+      "fallback": "({{from}} không khả dụng, đã dùng {{used}} thay thế)",
+      "upToDate": "✓ Bạn đang dùng phiên bản mới nhất",
+      "disableAutoCheck": "Tắt tự động kiểm tra",
+      "enableAutoCheck": "Bật tự động kiểm tra",
+      "autoCheckTitle": "Kiểm tra cập nhật khi khởi động",
+      "autoCheckDesc": "Hiện thông báo nếu có phiên bản mới. Bật theo mặc định."
+    },
+    "homeLayout": {
+      "title": "Bố cục trang chủ",
+      "description": "Chọn các hàng hiển thị trên trang chủ và kéo để sắp xếp lại. Banner lớn luôn hiển thị ở trên cùng.",
+      "rowStyle": "Kiểu hiển thị hàng",
+      "carousel": "Băng chuyền",
+      "carouselDesc": "Thanh trượt với poster nổi bật",
+      "grid": "⊞ Lưới",
+      "gridDesc": "Lưới gọn của tất cả mục",
+      "hideRow": "Ẩn hàng",
+      "showRow": "Hiện hàng",
+      "save": "Lưu bố cục"
+    },
+    "backup": {
+      "onStart": "Khi khởi động ứng dụng",
+      "daily": "Hằng ngày",
+      "weekly": "Hằng tuần",
+      "monthly": "Hằng tháng",
+      "scheduled": "Sao lưu theo lịch",
+      "scheduledDesc": "Tự động lưu tệp sao lưu theo lịch",
+      "folder": "Thư mục sao lưu",
+      "browse": "Duyệt…",
+      "frequency": "Tần suất",
+      "keepLast": "Giữ N bản sao lưu gần nhất",
+      "invalidFile": "Tệp sao lưu không hợp lệ, thiếu trường dữ liệu.",
+      "restored": "✓ Đã khôi phục sao lưu: đang tải lại…",
+      "couldNotRead": "Không thể đọc tệp sao lưu.",
+      "title": "Sao lưu & Khôi phục",
+      "description": "Xuất danh sách xem, lịch sử xem, tiến trình và mọi cài đặt ra tệp JSON. Nhập lại sau để khôi phục mọi thứ, hữu ích trước khi cài lại hoặc đổi thiết bị.",
+      "export": "⬆ Xuất bản sao lưu",
+      "import": "⬇ Nhập bản sao lưu"
+    },
+    "page": {
+      "title": "CÀI ĐẶT",
+      "subtitle": "Cấu hình ứng dụng Streambert"
+    },
+    "nav": {
+      "updates": "Cập nhật & API",
+      "content": "Giới hạn độ tuổi",
+      "playback": "Phát lại",
+      "subtitles": "Phụ đề",
+      "downloads": "Tải xuống",
+      "notifications": "Thông báo",
+      "discordRpc": "Discord Rich Presence",
+      "interface": "Giao diện",
+      "library": "Thư viện",
+      "backup": "Sao lưu",
+      "storage": "Bộ nhớ & Dữ liệu"
+    },
+    "topBar": {
+      "searchPlaceholder": "Tìm trong trang này…",
+      "noResults": "Không có kết quả",
+      "previousMatch": "Kết quả trước (Shift+Enter)",
+      "nextMatch": "Kết quả sau (Enter)",
+      "clearSearch": "Xoá tìm kiếm",
+      "close": "Đóng (Esc)",
+      "searchSettings": "Tìm cài đặt…",
+      "jumpToSection": "Chuyển tới mục"
+    },
+    "groups": {
+      "general": {
+        "title": "Chung",
+        "subtitle": "Phiên bản ứng dụng, cập nhật, thông tin xác thực API và Ngôn ngữ"
+      },
+      "content": {
+        "title": "Nội dung",
+        "subtitle": "Kiểm soát phụ huynh và lọc nội dung theo độ tuổi"
+      },
+      "playback": {
+        "title": "Phát lại",
+        "subtitle": "Nguồn trailer và hành vi tự động đánh dấu đã xem"
+      },
+      "subtitles": {
+        "title": "Phụ đề",
+        "subtitle": "Nguồn tải phụ đề, ngôn ngữ ưu tiên và API key"
+      },
+      "downloads": {
+        "title": "Tải xuống",
+        "subtitle": "Nơi lưu các tệp video đã tải trên ổ đĩa"
+      },
+      "notifications": {
+        "title": "Thông báo",
+        "subtitle": "Thông báo trên máy tính cho tải xuống và tập mới"
+      },
+      "discordRpc": {
+        "title": "Discord Rich Presence",
+        "subtitle": "Hiển thị nội dung bạn đang xem trên hồ sơ Discord"
+      },
+      "interface": {
+        "title": "Giao diện",
+        "subtitle": "Bố cục trang chủ, trang khởi động, ngoại hình và tuỳ chọn hiển thị"
+      },
+      "library": {
+        "title": "Thư viện",
+        "subtitle": "Thứ tự sắp xếp danh sách xem và tuỳ chọn lịch sử xem"
+      },
+      "backup": {
+        "title": "Sao lưu & Khôi phục",
+        "subtitle": "Xuất dữ liệu của bạn hoặc khôi phục từ tệp sao lưu trước đó"
+      },
+      "storage": {
+        "title": "Bộ nhớ & Dữ liệu",
+        "subtitle": "Xoá bộ nhớ đệm, tiến trình xem, tải xuống, hoặc đặt lại toàn bộ ứng dụng"
+      }
+    },
+    "general": {
+      "tmdbTitle": "TMDB Read Access Token",
+      "tmdbDesc": "Dùng để lấy siêu dữ liệu phim và chương trình truyền hình, poster, đánh giá và thông tin diễn viên từ The Movie Database.",
+      "notSet": "(chưa đặt)",
+      "changeToken": "Đổi API Token"
+    },
+    "phimbud": {"contentRegion": {
+      "title": "Khu vực nội dung",
+      "description": "Chọn Home hiển thị phim thịnh hành ở Việt Nam hay toàn cầu. Cũng đặt mặc định cho công tắc vùng ở Home.",
+      "vn": "Việt Nam",
+      "global": "Thế giới"
+    },
+    
+      "title": "Phimbud",
+      "description": "Đăng nhập bằng tài khoản Phimbud để xem nội dung từ nguồn Phimbud. Thông tin đăng nhập chỉ dùng để lấy phiên và không được lưu mật khẩu.",
+      "email": "Email",
+      "password": "Mật khẩu",
+      "login": "Đăng nhập",
+      "loggingIn": "Đang đăng nhập…",
+      "logout": "Đăng xuất",
+      "statusLoggedIn": "✓ Đã đăng nhập",
+      "statusLoggedOut": "Chưa đăng nhập",
+      "error": "Đăng nhập thất bại. Kiểm tra email/mật khẩu.",
+      "success": "Đăng nhập Phimbud thành công."
+    },
+    "tmdbLanguage": {
+      "title": "Ngôn ngữ siêu dữ liệu",
+      "description": "Ngôn ngữ dùng khi lấy tiêu đề, mô tả và siêu dữ liệu khác từ TMDB. Thay đổi sẽ xoá bộ nhớ đệm siêu dữ liệu để nội dung cập nhật tải ngay.",
+      "savedCleared": "✓ Đã lưu, đã xoá bộ nhớ đệm"
+    },
+    "content": {
+      "ageTitle": "Giới hạn độ tuổi & Kiểm soát phụ huynh",
+      "hideAdultTitle": "Ẩn nội dung 18+",
+      "adultTitle": "Hiện nội dung 18+",
+      "adultDesc": "Mở khoá hàng 18+ ẩn trên Home. Phím tắt: Ctrl/⌘+Alt+A.",
+      "hideAdultDesc": "Ẩn phim gắn nhãn 18+ (NC-17/R) trên Home và các danh sách.",
+      "ageDescription": "Đặt độ tuổi tối đa. Nội dung vượt quá độ tuổi này vẫn hiển thị nhưng <strong>bạn sẽ không phát được.</strong> Đặt <em>Không giới hạn</em> để tắt hoàn toàn tính năng này.",
+      "ratingCountry": "Quốc gia xếp hạng",
+      "maxAge": "Độ tuổi tối đa cho phép"
+    },
+    "playback": {
+      "enterUrl": "Vui lòng nhập URL trước.",
+      "reachable": "Máy chủ phản hồi được.",
+      "serverStatus": "Máy chủ trả về trạng thái {{status}}.",
+      "unreachable": "Không kết nối được. Kiểm tra URL hoặc thử máy chủ khác.",
+      "invidiousTitle": "Máy chủ Invidious",
+      "invidiousDesc": "Trailer được phát qua <hl>Invidious</hl>, giao diện YouTube thân thiện quyền riêng tư. Máy chủ bạn cấu hình được thử trước; nếu lỗi, ứng dụng tự chuyển qua danh sách máy chủ đã biết. Mặc định là <code>{{defaultBase}}</code>. Máy chủ phải bật API (<code>/api/v1/stats</code> truy cập được).",
+      "checking": "Đang kiểm tra…",
+      "check": "Kiểm tra",
+      "thresholdTitle": "Ngưỡng tự động đánh dấu đã xem",
+      "thresholdDesc": "Phim hoặc tập sẽ tự động được đánh dấu <ok>Đã xem ✓</ok> khi thời gian còn lại giảm tới giá trị này hoặc thấp hơn. Đặt từ 1 đến 300 giây.",
+      "seconds": "giây",
+      "autoplayTitle": "Tự động phát tập tiếp theo",
+      "autoplayDesc": "Cấu hình hành vi của trình phát khi một tập kết thúc.",
+      "enableAutoplay": "Bật tự động phát tiếp",
+      "enableAutoplayDesc": "Tự động phát tập tiếp theo khi tập hiện tại kết thúc.",
+      "countdown": "Thời lượng đếm ngược",
+      "countdownDesc": "Số giây hiển thị đếm ngược. Đặt 0 để chỉ hiện nút và không tự phát.",
+      "overlayPosition": "Vị trí lớp phủ",
+      "overlayDesc": "Chọn bên của trình phát hiển thị hình thu nhỏ và thông tin tập tiếp theo.",
+      "left": "Bên trái",
+      "right": "Bên phải",
+      "introTitle": "Bỏ qua intro anime",
+      "introDesc": "Dùng <hl>AniSkip</hl> để phát hiện và bỏ qua đoạn mở đầu/kết thúc. Chỉ hoạt động với anime và khi dùng <hl>HiAnime</hl> làm nguồn.",
+      "introOff": "Tắt",
+      "introOffDesc": "Đã tắt bỏ qua intro.",
+      "introAuto": "Tự động bỏ qua",
+      "introAutoDesc": "Tự động tua qua đoạn mở đầu/kết thúc khi tới.",
+      "introManual": "Bỏ qua thủ công",
+      "introManualDesc": "Hiện nút \"Bỏ qua intro\" ở cuối trình phát."
+    },
+    "subtitles": {
+      "title": "Tải phụ đề",
+      "sourceInfo": "<hl>Wyzie Subs</hl> được dùng mặc định và cần API key miễn phí (không cần tài khoản). Tuỳ chọn thêm <link>SubDL API key</link> (miễn phí) để dùng SubDL làm nguồn chính thay thế.",
+      "subdlActive": "SUBĐL ĐANG BẬT",
+      "autoDownload": "Tự động tải phụ đề khi tải video",
+      "downloadDisabled": "Đã tắt tải phụ đề",
+      "defaultLanguage": "Ngôn ngữ mặc định",
+      "appearanceTitle": "Hiển thị phụ đề",
+      "fontSize": "Cỡ chữ",
+      "fontSmall": "Nhỏ",
+      "fontMedium": "Vừa",
+      "fontLarge": "Lớn",
+      "fontHuge": "Rất lớn",
+      "background": "Nền",
+      "bgNone": "Trong suốt",
+      "bgSemi": "Mờ một nửa",
+      "bgSolid": "Đặc",
+      "appearanceNote": "Áp dụng cho trình phát nội bộ (Phimbud, Vietsub, AuraFlix, DaoPhim, NguonC).",
+      "wyzieKey": "Wyzie API key",
+      "keySet": "ĐÃ ĐẶT",
+      "keyRequired": "BẮT BUỘC",
+      "wyzieKeyDesc": "Bắt buộc cho Wyzie Subs. Lấy key miễn phí theo hướng dẫn.",
+      "howToGetKey": "Cách lấy key ↗",
+      "hide": "Ẩn",
+      "show": "Hiện",
+      "copyKey": "Sao chép key",
+      "copied": "Đã sao chép!",
+      "copy": "Sao chép",
+      "openDashboard": "Mở bảng điều khiển wyzie của bạn",
+      "dashboard": "Bảng điều khiển ↗",
+      "subdlKey": "SubDL API key",
+      "subdlRegister": "(miễn phí, đăng ký tại subdl.com ↗)",
+      "keyOptional": "TUỲ CHỌN",
+      "subdlKeyDesc": "Để trống để dùng <strong>Wyzie Subs</strong> (mặc định, cần Wyzie API key ở trên). Thêm SubDL key để chuyển sang SubDL làm nguồn chính.",
+      "subdlPlaceholder": "SubDL API key, để trống để dùng Wyzie",
+      "clearKey": "Xoá key (quay lại Wyzie)",
+      "clear": "Xoá"
+    },
+    "downloads": {
+      "folderTitle": "Thư mục tải xuống",
+      "folderDesc": "Video tải xuống sẽ được lưu ở đây. Đảm bảo thư mục tồn tại và Streambert có quyền ghi.",
+      "browse": "Duyệt …",
+      "noFolder": "⚠ Chưa đặt thư mục tải xuống - không thể tải video cho tới khi bạn đặt thư mục."
+    },
+    "notifications": {
+      "title": "Thông báo máy tính",
+      "description": "Kiểm soát sự kiện nào sẽ kích hoạt thông báo trên máy tính.",
+      "downloadLabel": "Thông báo khi tải xuống hoàn tất",
+      "downloadDesc": "Hiện thông báo khi một mục tải xong.",
+      "episodeLabel": "Thông báo tập mới khi khởi động",
+      "episodeDesc": "Khi khởi động, kiểm tra mọi series đã lưu để tìm tập mới phát hành và thông báo nếu có tập mới kể từ lần kiểm tra trước."
+    },
+    "discord": {
+      "title": "Discord Rich Presence",
+      "description": "Hiển thị nội dung bạn đang xem trên hồ sơ Discord (tiêu đề + ảnh bìa, hoặc \"Idling\" khi không mở gì). Tắt theo mặc định. Cần mở ứng dụng Discord trên máy.",
+      "enableLabel": "Bật Discord Rich Presence",
+      "enableDesc": "Kết nối tới ứng dụng Discord trên máy và tự cập nhật trạng thái.",
+      "coverLabel": "Hiện ảnh bìa",
+      "coverDesc": "Dùng poster phim/series làm ảnh lớn. Khi tắt, chỉ hiện biểu tượng Streambert.",
+      "timeLabel": "Hiện thời gian đã xem",
+      "timeDesc": "Hiển thị bạn đã ở trang nội dung hiện tại bao lâu.",
+      "buttonLabel": "Hiện nút GitHub",
+      "buttonDesc": "Thêm nút liên kết tới kho GitHub của Streambert."
+    },
+    "storage": {
+      "installTitle": "Vị trí cài đặt",
+      "installDesc": "Mở thư mục cài đặt Streambert.",
+      "openFolder": "Mở thư mục",
+      "clearCacheTitle": "Xoá bộ nhớ đệm",
+      "clearCacheDesc": "Xoá bộ nhớ đệm trình duyệt tạm, bộ nhớ đệm shader và dữ liệu service worker khỏi mọi phiên nội bộ (chính, trình phát video, trailer). Không ảnh hưởng dữ liệu cá nhân hay cài đặt.",
+      "clearCacheBtn": "Xoá bộ nhớ đệm",
+      "cacheCleared": "✓ Đã xoá bộ nhớ đệm",
+      "progressTitle": "Xoá tiến trình xem",
+      "progressDesc": "Đặt lại toàn bộ lịch sử xem, tiến trình xem tiếp và đánh dấu đã xem/hoàn thành cho phim và series. Cũng xoá dữ liệu phiên trình phát video nội bộ.",
+      "clearProgress": "Xoá tiến trình",
+      "watchDataCleared": "✓ Đã xoá dữ liệu xem",
+      "progressConfirmTitle": "XOÁ TIẾN TRÌNH XEM?",
+      "progressConfirmDesc": "Thao tác này sẽ xoá vĩnh viễn mọi lịch sử xem, tiến trình xem tiếp và đánh dấu đã xem/hoàn thành cho tất cả phim và series.",
+      "progressConfirmBtn": "Có, xoá tất cả",
+      "deleteTitle": "Xoá tất cả tải xuống",
+      "deleteDesc": "Xoá vĩnh viễn mọi tệp video đã tải qua Streambert và gỡ khỏi danh sách tải xuống. Chỉ các tệp tải qua ứng dụng bị xoá, không đụng tới tệp khác trong thư mục.",
+      "deleteAll": "Xoá tất cả",
+      "deleteConfirmTitle": "XOÁ TẤT CẢ TẢI XUỐNG?",
+      "deleteConfirmDesc": "Thao tác này sẽ xoá vĩnh viễn mọi tệp video đã tải qua Streambert và gỡ khỏi danh sách tải xuống.",
+      "deleteConfirmBtn": "Có, xoá tất cả",
+      "allRemoved": "✓ Đã gỡ tất cả tải xuống",
+      "removedFiles_one": "✓ Đã gỡ {{count}} tệp",
+      "removedFiles_other": "✓ Đã gỡ {{count}} tệp",
+      "couldNotDelete": "({{errors}} không xoá được)",
+      "resetApp": "Đặt lại ứng dụng",
+      "irreversible": "Không thể hoàn tác",
+      "resetDesc": "Đặt lại hoàn toàn Streambert về mặc định, xoá mọi cài đặt, API Token, thư viện đã lưu, lịch sử/tiến trình xem và mọi dữ liệu bộ nhớ đệm. Các tệp video đã tải sẽ không bị đụng tới."
+    },
+    "appearance": {
+      "title": "Ngoại hình",
+      "theme": "Chủ đề",
+      "themes": {
+        "dark": {
+          "label": "Tối",
+          "description": "Chủ đề tối mặc định"
+        },
+        "amoled": {
+          "label": "AMOLED",
+          "description": "Rất đen :) (cho màn hình OLED)"
+        },
+        "mocha": {
+          "label": "Mocha",
+          "description": "Tông nâu tối ấm"
+        },
+        "slate": {
+          "label": "Slate",
+          "description": "Tông xanh xám lạnh"
+        },
+        "light": {
+          "label": "Sáng",
+          "description": "Rất trắng (chủ đề sáng cơ bản)"
+        },
+        "custom": {
+          "label": "Tuỳ chỉnh",
+          "description": "Màu của riêng bạn"
+        }
+      },
+      "accents": {
+        "red": "Đỏ",
+        "blue": "Xanh dương",
+        "purple": "Tím",
+        "green": "Xanh lá",
+        "orange": "Cam",
+        "pink": "Hồng"
+      },
+      "hideCustom": "▲ Ẩn màu tuỳ chỉnh",
+      "editCustom": "▼ Sửa màu tuỳ chỉnh",
+      "resetDefaults": "Đặt lại mặc định",
+      "varBg": "Nền",
+      "varSurface": "Bề mặt",
+      "varSurface2": "Bề mặt 2",
+      "varSurface3": "Bề mặt 3",
+      "varBorder": "Viền",
+      "varText": "Chữ",
+      "varText2": "Chữ 2",
+      "varText3": "Chữ 3",
+      "accentColour": "Màu nhấn",
+      "accentApplied": "{{colour}}, áp dụng cho nút, điểm nhấn và chỉ báo.",
+      "accentInPlayer": "Áp dụng màu nhấn cho trình phát",
+      "accentInPlayerDesc": "Truyền màu nhấn đã chọn cho nguồn phát (Videasy, Vidking). VidSrc không hỗ trợ đổi màu.",
+      "fontSize": "Cỡ chữ",
+      "fontSmall": "Nhỏ",
+      "fontNormal": "Bình thường",
+      "fontLarge": "Lớn",
+      "compact": "Lưới thẻ gọn",
+      "compactDesc": "Hiện nhiều tiêu đề mỗi hàng hơn bằng cách giảm kích thước thẻ.",
+      "reduceAnim": "Giảm hiệu ứng động",
+      "reduceAnimDesc": "Tắt chuyển cảnh và hiệu ứng hover trong toàn ứng dụng.",
+      "controller": "Hỗ trợ tay cầm",
+      "controllerDesc": "Điều hướng menu bằng D-pad/cần và dùng A/B để chọn và quay lại. Trong trình phát: A phát/tạm dừng, D-pad tua/âm lượng, LB/RB tua ±15s, Y toàn màn hình, B thoát."
+    },
+    "library": {
+      "title": "Thư viện & Quyền riêng tư",
+      "sortManual": "Thứ tự tuỳ chỉnh",
+      "sortTitle": "Tiêu đề A-Z",
+      "sortRating": "Đánh giá cao",
+      "sortYear": "Mới nhất trước",
+      "sortOrder": "Thứ tự sắp xếp danh sách xem",
+      "sortOrderDesc": "Cách sắp xếp tiêu đề trong danh sách xem. \"Thứ tự tuỳ chỉnh\" giữ cách kéo-thả của bạn.",
+      "recordHistory": "Ghi lịch sử xem",
+      "recordHistoryDesc": "Khi tắt, nội dung bạn xem sẽ không được thêm vào lịch sử hay \"Xem tiếp\".",
+      "historyDisabled": "⚠ Đã tắt lịch sử xem. Theo dõi tiến trình và \"Xem tiếp\" sẽ không hoạt động."
+    },
+    "startPage": {
+      "title": "Trang khởi động",
+      "description": "Chọn trang mở ra khi khởi động Streambert.",
+      "home": "🏠  Trang chủ",
+      "history": "🕐  Thư viện / Lịch sử",
+      "downloads": "⬇  Tải xuống"
+    }
+  },
+  "closeConfirm": {
+    "title_one": "Đang tải xuống",
+    "title_other": "Đang tải xuống",
+    "body_one": "<count>{{count}} lượt tải đang chạy</count> sẽ bị huỷ và các tệp chưa hoàn tất sẽ bị xoá.",
+    "body_other": "<count>{{count}} lượt tải đang chạy</count> sẽ bị huỷ và các tệp chưa hoàn tất sẽ bị xoá.",
+    "keepDownloading": "Tiếp tục tải",
+    "cancelAndClose": "Huỷ & Đóng ứng dụng"
+  },
+  "errorBoundary": {
+    "title": "ĐÃ XẢY RA LỖI",
+    "message": "Đã xảy ra lỗi không mong muốn ở phần này. Dữ liệu của bạn vẫn an toàn, bạn có thể thử tải lại ứng dụng.",
+    "tryAgain": "Thử lại",
+    "reload": "Tải lại ứng dụng"
+  },
+  "setup": {
+    "intro": "Nhập <strong>TMDB Read Access Token</strong> <strong>miễn phí</strong> của bạn để bắt đầu.<br/>Truy cập <settingsLink>themoviedb.org → Settings → API</settingsLink> và sao chép <em>API Read Access Token</em> (chuỗi JWT dài, không phải API Key ngắn bên dưới).<br/><guideLink>Hướng dẫn từng bước cách lấy Token</guideLink>",
+    "tokenPlaceholder": "Dán TMDB Read Access Token của bạn (eyJ...)...",
+    "checking": "Đang kiểm tra…",
+    "letsGo": "Bắt đầu",
+    "skip": "Bỏ qua lúc này",
+    "errors": {
+      "invalidToken": {
+        "title": "Token không hợp lệ",
+        "body": "TMDB từ chối token (401 Unauthorized). Hãy chắc bạn đã sao chép JWT Read Access Token dài, không phải API Key ngắn."
+      },
+      "forbidden": {
+        "title": "Truy cập bị từ chối",
+        "body": "TMDB trả về 403 Forbidden. Tài khoản của bạn có thể bị tạm ngưng hoặc token đã bị thu hồi."
+      },
+      "timeout": {
+        "title": "Yêu cầu quá thời gian",
+        "body": "TMDB phản hồi quá lâu. Kiểm tra kết nối mạng và thử lại."
+      },
+      "unreachable": {
+        "title": "Không kết nối được TMDB",
+        "body": "Không có kết nối tới api.themoviedb.org. Kiểm tra kết nối mạng."
+      },
+      "unexpected": {
+        "title": "Đã xảy ra lỗi",
+        "body": "TMDB trả về lỗi không mong muốn. Thử lại sau giây lát.",
+        "bodyWithStatus": "TMDB trả về lỗi không mong muốn (HTTP {{status}}). Thử lại sau giây lát."
+      }
+    }
+  },
+  "titlebar": {
+    "minimize": "Thu nhỏ",
+    "restore": "Khôi phục",
+    "maximize": "Phóng to",
+    "close": "Đóng"
+  },
+  "update": {
+    "preparing": "Đang chuẩn bị…",
+    "failed": "Cập nhật thất bại",
+    "launching": "Đang chạy bộ cài…",
+    "formats": {
+      "deb": "Gói .deb",
+      "pacman": ".pacman (Arch)",
+      "exe": "Bộ cài Windows",
+      "dmg": "Bộ cài macOS (Universal)",
+      "fallback": "bộ cài"
+    },
+    "title": "CÓ BẢN CẬP NHẬT",
+    "viewOn": "Xem trên {{source}}",
+    "readyToInstall": "đã sẵn sàng cài đặt",
+    "whatsNew": "Có gì mới",
+    "noChangelog": "Không có nhật ký thay đổi.",
+    "downloadsRunning_one": "{{count}} lượt tải đang chạy, hoàn tất hoặc huỷ trước khi cập nhật.",
+    "downloadsRunning_other": "{{count}} lượt tải đang chạy, hoàn tất hoặc huỷ trước khi cập nhật.",
+    "noFormat": "Không nhận diện được định dạng cài đặt. Dùng <link>trang phát hành {{source}}</link> để tải thủ công.",
+    "downloading": "Đang tải bản cập nhật…",
+    "installing": "Đang cài đặt…",
+    "downloadManually": "Tải thủ công ↗",
+    "done": "Đã tải bản cập nhật, bộ cài đang chạy",
+    "cancel": "Huỷ",
+    "close": "Đóng",
+    "install": "Cài đặt cập nhật"
+  },
+  "app": {
+    "unknownSeries": "Series không xác định",
+    "loading": "Đang tải…",
+    "dismiss": "Bỏ qua",
+    "notify": {
+      "newEpisodeSingle": "{{name}} có tập mới.",
+      "newEpisodesMulti": "{{names}} có tập mới.",
+      "newEpisodesMultiMore": "{{names}} và {{more}} mục khác có tập mới.",
+      "newEpisodesTitle": "Có tập mới",
+      "downloadComplete": "Tải xuống hoàn tất",
+      "downloadFinished": "Lượt tải của bạn đã hoàn tất."
+    },
+    "toast": {
+      "controllerConnected": "Đã kết nối tay cầm",
+      "removedFromWatchlist": "Đã gỡ khỏi danh sách xem",
+      "addedToWatchlist": "Đã thêm vào danh sách xem"
+    },
+    "apiStatus": {
+      "invalidToken": "Token TMDB của bạn không hợp lệ, chưa đặt hoặc đã bị thu hồi. Phim và series sẽ không tải được.",
+      "updateToken": "Cập nhật Token",
+      "unreachable": "Không kết nối được TMDB, kiểm tra kết nối mạng. Nội dung có thể không tải được.",
+      "retry": "Thử lại"
+    },
+    "updateBanner": {
+      "available": "Đã có Streambert v{{version}}!",
+      "install": "Cài đặt cập nhật"
+    },
+    "episodeCheck": {
+      "checking": "Đang kiểm tra tập mới…",
+      "none": "Không có tập mới",
+      "available_one": "Có tập mới",
+      "available_other": "Có tập mới",
+      "season": "Mùa {{number}}",
+      "more": "+{{count}} mục khác"
+    },
+    "discord": {
+      "movie": "Phim lẻ",
+      "series": "Phim bộ"
+    }
+  },
+  "utils": {
+    "updates": {
+      "apiError": "Lỗi API {{source}} {{status}}",
+      "noStableRelease": "Không tìm thấy bản phát hành ổn định trên {{source}}"
+    },
+    "backup": {
+      "invalid": "Dữ liệu sao lưu không hợp lệ"
+    },
+    "discord": {
+      "button": "Xem nội dung miễn phí",
+      "idling": "Đang rảnh"
+    },
+    "api": {
+      "tmdbUnreachable": "Không kết nối được TMDB",
+      "noImdbId": "Không tìm thấy IMDb ID cho TMDB {{kind}} {{id}}",
+      "noKinopoiskId": "Không tìm thấy Kinopoisk ID cho TMDB {{kind}} {{id}}"
+    }
+  },
+  "downloadModal": {
+    "done": "Xong",
+    "confirm": "Xác nhận",
+    "cancel": "Huỷ",
+    "searchFailed": "Tìm kiếm thất bại",
+    "apiError403": "Lỗi API 403 - thiếu hoặc sai API key SubDL/Wyzie. Thêm key hợp lệ trong Cài đặt.",
+    "searching": "Đang tìm…",
+    "noSubtitlesFound": "Không tìm thấy phụ đề",
+    "subtitleFallbackName": "Phụ đề {{lang}}",
+    "opening": "Đang mở …",
+    "openedIn": "✓ Đã mở trong {{player}}",
+    "couldNotOpenExternal": "Không mở được trình phát ngoài",
+    "starting": "Đang bắt đầu…",
+    "failedToStart": "Khởi động thất bại",
+    "openSettings": "Mở Cài đặt",
+    "title": "Tải xuống",
+    "waitingForStream": "Đang chờ URL luồng … (hãy phát video trước)",
+    "streamUrlFound": "Đã tìm thấy URL luồng",
+    "playExternalTitle": "Phát luồng này trong mpv hoặc VLC",
+    "openExternal": "▶ Mở trong trình phát ngoài",
+    "subtitles": "Phụ đề",
+    "disableSubtitleDownload": "Tắt tải phụ đề",
+    "enableSubtitleDownload": "Bật tải phụ đề",
+    "noTmdbId": "Không có TMDB ID: không tìm được phụ đề",
+    "noApiKeySet": "Chưa đặt API key phụ đề.",
+    "addApiKeyHint": "Thêm/Tạo key Wyzie hoặc SubDL trong Cài đặt để bật tìm phụ đề.",
+    "openSettingsSubtitles": "Mở Cài đặt → Phụ đề",
+    "searchingFor": "Đang tìm phụ đề {{lang}}…",
+    "retry": "Thử lại",
+    "remove": "Xoá",
+    "noSubtitlesFoundFor": "Không tìm thấy phụ đề cho {{lang}}",
+    "addChange": "＋ Thêm / Đổi",
+    "browse": "Duyệt",
+    "clearAll": "Xoá tất cả",
+    "notSearchedYet": "Chưa tìm kiếm",
+    "search": "Tìm",
+    "subdlKeyTip": "💡 Thêm API key SubDL miễn phí trong Cài đặt để có kết quả tốt hơn",
+    "browser": {
+      "title": "Duyệt phụ đề",
+      "titleSelected": "Duyệt phụ đề · đã chọn {{count}}",
+      "language": "Ngôn ngữ:",
+      "allLanguages": "Tất cả ngôn ngữ",
+      "hearingImpaired": "Dành cho người khiếm thính",
+      "aiTranslated": "Dịch bằng AI",
+      "trusted": "Tin cậy",
+      "uploaderDownloads": "{{uploader}} · {{downloads}} lượt tải",
+      "clickRows": "Nhấn vào hàng để chọn phụ đề",
+      "subtitlesSelected_one": "Đã chọn {{count}} phụ đề",
+      "subtitlesSelected_other": "Đã chọn {{count}} phụ đề"
+    },
+    "setFolder": {
+      "title": "Đặt thư mục tải xuống",
+      "chooseWhereSaved": "Chọn nơi lưu video đã tải:",
+      "noFolderSet": "Chưa đặt thư mục tải xuống.",
+      "chooseWhereToSave": "Chọn nơi lưu video đã tải:",
+      "browse": "Duyệt …"
+    },
+    "setup": {
+      "title": "Thiết lập trình tải video",
+      "step1": "Tải bản phát hành mới nhất từ <link>{{url}}</link> , cho hệ điều hành của bạn: <code>{{binary}}</code>",
+      "step2": "Giải nén bản phát hành vào thư mục bạn chọn",
+      "step3": "Chọn thư mục đó bên dưới, phải chứa <code>_internal</code> và tệp thực thi",
+      "chooseFolder": "Chọn thư mục …",
+      "checking": "Đang kiểm tra …",
+      "permissionDenied": "Bị từ chối quyền, không đọc được thư mục đã chọn.",
+      "folderUnreadable": "Không đọc được thư mục. Nó còn truy cập được không?",
+      "missingInternal": "Thiếu thư mục <code>_internal</code>. Hãy giải nén toàn bộ kho lưu trữ, không chỉ tệp thực thi.",
+      "noExecutable": "Không tìm thấy tệp thực thi. Trên Linux, đảm bảo tệp có quyền thực thi (<code>chmod +x</code>)."
+    },
+    "ready": {
+      "found": "✓ Đã tìm thấy trình tải video",
+      "wrongFolder": "Sai thư mục tệp thực thi?",
+      "change": "Đổi",
+      "startingEllipsis": "Đang bắt đầu …",
+      "startDownload": "Bắt đầu tải",
+      "started": "✓ Đã bắt đầu tải!",
+      "closeTrack": "Đóng — theo dõi tiến trình trong Tải xuống",
+      "saveTo": "Lưu vào: <code>{{path}}</code>"
+    }
+  },
+  "downloads": {
+    "status": {
+      "downloading": "Đang tải",
+      "completed": "Hoàn tất",
+      "error": "Lỗi",
+      "interrupted": "Bị gián đoạn"
+    },
+    "timeAgo": {
+      "justNow": "vừa xong",
+      "minutes": "{{n}} phút trước",
+      "hours": "{{n}} giờ trước",
+      "days": "{{n}} ngày trước"
+    },
+    "sort": {
+      "date": "Ngày",
+      "name": "Tên",
+      "size": "Kích thước",
+      "type": "Loại"
+    },
+    "deleteConfirm": "Xoá \"{{name}}\"?",
+    "deleteConfirmWithFile": "Xoá \"{{name}}\" và tệp của nó?",
+    "title": "TẢI XUỐNG",
+    "subtitleActive": "{{active}} đang chạy · {{completed}} hoàn tất",
+    "subtitleNone": "Không có lượt tải · {{completed}} hoàn tất",
+    "filterPlaceholder": "Lọc tải xuống…",
+    "noResults": "Không có kết quả",
+    "resultCount_one": "{{count}} kết quả",
+    "resultCount_other": "{{count}} kết quả",
+    "closeEsc": "Đóng (Esc)",
+    "sortBy": "Sắp xếp theo",
+    "descending": "Giảm dần",
+    "ascending": "Tăng dần",
+    "hideUntracked": "Ẩn tệp không theo dõi",
+    "showUntracked": "Hiện tệp không theo dõi",
+    "untracked": "Không theo dõi",
+    "untrackedCount": "Không theo dõi ({{n}})",
+    "searchShortcut": "Tìm kiếm (Ctrl+K)",
+    "active": "Đang chạy",
+    "localFiles": "Tệp cục bộ",
+    "folderToScan": "Thư mục cần quét…",
+    "browse": "Duyệt",
+    "scanning": "Đang quét…",
+    "scan": "⟳ Quét",
+    "noMatch": "Không có lượt tải nào khớp \"{{query}}\".",
+    "noLocalFilesYet": "Chưa có tệp cục bộ. Quét thư mục hoặc bắt đầu tải.",
+    "noCompletedFound": "Không tìm thấy lượt tải hoàn tất hay tệp cục bộ.",
+    "empty": {
+      "title": "Chưa có lượt tải",
+      "description": "Bắt đầu tải từ bất kỳ trang phim hay series nào, hoặc quét thư mục để tìm tệp video cục bộ."
+    },
+    "openName": "Mở {{name}}",
+    "fragments": "{{done}}/{{total}} phân đoạn",
+    "remove": "Xoá",
+    "notStarted": "Chưa bắt đầu",
+    "goToPage": "Tới trang",
+    "watched": "Đã xem",
+    "local": "Cục bộ",
+    "subs": {
+      "clickToManage": "Phụ đề: {{langs}}: nhấn để quản lý",
+      "noneClickToDownload": "Chưa có phụ đề: nhấn để tải",
+      "withLangs": "Phụ đề: {{langs}}",
+      "none": "Không có phụ đề"
+    },
+    "fileMissing": "Thiếu tệp",
+    "setWatchProgress": "Đặt tiến trình xem",
+    "popover": {
+      "hours": "HH",
+      "minutes": "MM",
+      "seconds": "SS"
+    },
+    "reset": "Đặt lại",
+    "save": "Lưu",
+    "markUnwatched": "Đánh dấu chưa xem",
+    "watchedLabel": "Đã xem",
+    "markWatched": "Đánh dấu đã xem",
+    "markWatchedButton": "✓ Đánh dấu đã xem",
+    "resumeAt": "Tiếp tục tại {{time}}",
+    "watch": "Xem",
+    "resume": "Tiếp tục",
+    "showInFolder": "Hiện trong thư mục",
+    "delete": "Xoá",
+    "openErrorLog": "Mở nhật ký lỗi",
+    "viewLog": "Xem nhật ký"
+  },
+  "movie": {
+    "localPlayerFailed": "Không khởi động được trình phát cục bộ",
+    "subtitlePreview": "Xem trước kiểu phụ đề",
+    "subtitleSource": "Nguồn phụ đề",
+    "notFoundOnHiAnime": "Không tìm thấy phim trên HiAnime",
+    "genericError": "Lỗi",
+    "runtimeMin": "{{runtime}} phút",
+    "inappropriateAge": "Không phù hợp với thiết lập độ tuổi của bạn",
+    "notReleasedYet": "Phim này chưa phát hành",
+    "unreleased": "🔒 Chưa phát hành",
+    "restricted": "🔒 Bị hạn chế",
+    "restrictedTitle": "Không phù hợp với thiết lập độ tuổi của bạn",
+    "restart": "Xem lại từ đầu",
+    "play": "Phát",
+    "trailerRestricted": "🔒 Trailer",
+    "trailer": "Trailer",
+    "cast": "Diễn viên",
+    "saved": "Đã lưu",
+    "save": "Lưu",
+    "watched": "Đã xem",
+    "markWatched": "✓ Đánh dấu đã xem",
+    "notStarted": "⊘ Chưa xem",
+    "back": "Quay lại",
+    "loadingSource": "Đang tải {{source}}…",
+    "sourceLower": "nguồn",
+    "source": "Nguồn",
+    "tryDifferentSourceOrDub": "Thử nguồn khác, hoặc chuyển phụ đề/lồng tiếng.",
+    "couldNotResolveId": "Không xác định được {{idLabel}} cho nội dung này",
+    "idErrorTryDifferent": "{{error}}. Thử nguồn khác.",
+    "playingInPopout": "Đang phát trong cửa sổ bật ra",
+    "popoutReloadHint": "Đóng cửa sổ bật ra sẽ tải lại trình phát ở đây.",
+    "closePopoutReturn": "Đóng cửa sổ & quay lại",
+    "changeSource": "Đổi nguồn",
+    "toggleSubDub": "Chuyển phụ đề/lồng tiếng",
+    "sub": "PHỤ ĐỀ",
+    "dub": "LỒNG TIẾNG",
+    "blockedAdsTrackers": "Quảng cáo & trình theo dõi đã chặn",
+    "closePopout": "Đóng cửa sổ bật ra",
+    "popOutPlayer": "Bật trình phát ra cửa sổ",
+    "downloadingViewInDownloads": "Đang tải… - xem trong Tải xuống",
+    "alreadyDownloadedViewInDownloads": "Đã tải - xem trong Tải xuống",
+    "download": "Tải xuống",
+    "noProgressTrackingTitle": "Nguồn này không tự động theo dõi tiến trình",
+    "noTracking": "⚠ không theo dõi",
+    "markProgress": "Đánh dấu tiến trình:"
+  },
+  "home": {
+    "rows": {
+      "continue": "Xem tiếp",
+      "recommended": "Đề xuất cho bạn",
+      "because": "Vì bạn đã xem {{title}}",
+      "becauseLabel": "Vì bạn đã xem",
+      "trendingMovies": "Phim thịnh hành",
+      "trendingTV": "Series thịnh hành",
+      "top10": "Top 10 hôm nay",
+      "topRated": "Đánh giá cao",
+      "vnTheater": "Phim chiếu rạp",
+      "vnMovies": "Phim Việt",
+      "kDrama": "Phim Hàn",
+      "cDrama": "Phim Trung",
+      "animation": "Hoạt hình",
+      "cnAnimation": "Hoạt hình Trung Quốc",
+      "adult": "Phim 18+",
+      "adultSites": "Trang 18+"
+    },
+    "offline": {
+      "title": "Không có kết nối mạng",
+      "text": "Xu hướng và tìm kiếm cần kết nối mạng. Tải xuống và thư viện của bạn vẫn hoạt động ngoại tuyến.",
+      "retry": "Thử lại"
+    },
+    "heroType": "Thịnh hành · Phim lẻ",
+    "heroRankVn": "tại Việt Nam hôm nay",
+    "heroRankGlobal": "Thịnh hành hôm nay",
+    "trendingMode": {
+      "label": "Phim thịnh hành",
+      "vn": "Việt Nam",
+      "global": "Thế giới"
+    },
+    "play": "Phát",
+    "watchNow": "Xem ngay",
+    "moreInfo": "Thông tin khác"
+  },
+  "mediaCard": {
+    "noImage": "Không có ảnh",
+    "unreleased": "🔒 Chưa phát hành",
+    "badgeSoon": "SẮP RA",
+    "badgeAnime": "ANIME",
+    "badgeTV": "TV",
+    "badgeHD": "HD",
+    "markWatched": "✓ Đánh dấu đã xem",
+    "markUnwatched": "↩ Đánh dấu chưa xem"
+  },
+  "trending": {
+    "ageRestricted": "Giới hạn độ tuổi",
+    "rated": "Hạng {{cert}}",
+    "comingSoon": "🔒 Sắp ra mắt",
+    "comingSoonLabel": "Sắp ra mắt",
+    "anime": "ANIME",
+    "previous": "Trước",
+    "next": "Tiếp",
+    "goTo": "Tới {{number}}"
+  },
+  "cast": {
+    "ariaLabel": "Diễn viên & Đoàn phim — {{title}}",
+    "title": "🎭 Diễn viên & Đoàn phim — {{title}}",
+    "creators": "Nhà sáng tạo",
+    "directors": "Đạo diễn",
+    "writers": "Biên kịch",
+    "cast": "Diễn viên",
+    "empty": "Không có thông tin diễn viên."
+  },
+  "trailer": {
+    "loading": "Đang tải trailer…",
+    "allFailed": "Tất cả máy chủ Invidious đều lỗi. Hãy đặt máy chủ tuỳ chỉnh trong Cài đặt.",
+    "trying": "Đang thử {{label}}…",
+    "officialTrailer": "🎬 {{title}} — Trailer chính thức",
+    "openInBrowserTitle": "Mở trong trình duyệt",
+    "openInBrowser": "Mở trong trình duyệt"
+  },
+  "hianimeLoader": {
+    "lookingUpMovie": "Đang tìm phim…",
+    "lookingUpEpisode": "Đang tìm tập…",
+    "steps": {
+      "search": "Đang tìm tiêu đề",
+      "episodes": "Đang tải danh sách tập",
+      "stream": "Đang lấy luồng phát",
+      "player": "Đang khởi động trình phát"
+    }
+  },
+  "search": {
+    "placeholder": "Tìm phim và series...",
+    "offline": "Không có mạng, tìm kiếm không khả dụng ngoại tuyến.",
+    "noResults": "Không có kết quả cho \"{{query}}\"",
+    "series": "Phim bộ",
+    "movie": "Phim lẻ",
+    "recent": "Tìm kiếm gần đây",
+    "clearAll": "Xoá tất cả",
+    "remove": "Xoá",
+    "hint": "Tìm phim và series  ·  <kbd>ESC</kbd> để đóng"
+  },
+  "shortcuts": {
+    "title": "PHÍM TẮT BÀN PHÍM",
+    "openSearch": "Mở tìm kiếm",
+    "searchOnPage": "Tìm trên trang",
+    "closeSearch": "Đóng tìm kiếm / hộp thoại",
+    "navigateBack": "Quay lại",
+    "reloadApp": "Tải lại ứng dụng",
+    "showOverview": "Hiện tổng quan phím tắt này",
+    "controller": "Tay cầm",
+    "navigateMenus": "Điều hướng menu",
+    "selectConfirm": "Chọn / Xác nhận",
+    "backClose": "Quay lại / Đóng",
+    "inPlayer": "Trong trình phát: phát-tạm dừng, tua, âm lượng, tua ±15s",
+    "needHelp": "Cần trợ giúp hoặc tìm thấy lỗi?",
+    "openIssue": "Mở issue hoặc xem README trên GitHub",
+    "pressToClose": "Nhấn <kbd>?</kbd> hoặc <kbd>Esc</kbd> để đóng"
+  },
+  "subtitleModal": {
+    "searchFailed": "Tìm kiếm thất bại",
+    "noneSaved": "Không lưu được phụ đề nào.",
+    "confirmDelete": "Xoá phụ đề \"{{lang}}\"?",
+    "confirmDeleteWithRelease": "Xoá phụ đề \"{{lang}}\" ({{release}})?",
+    "title": "Phụ đề: {{name}}",
+    "downloaded": "Phụ đề đã tải",
+    "deleteFile": "Xoá tệp phụ đề này",
+    "downloadMore": "Tải thêm:",
+    "allLanguages": "Tất cả ngôn ngữ",
+    "refresh": "⟳ Làm mới",
+    "selected": "Đã chọn {{n}}",
+    "noApiKey": "<red>Chưa đặt API key phụ đề.</red> Thêm/Tạo key Wyzie hoặc SubDL trong Cài đặt để tìm và tải phụ đề.",
+    "openSettings": "Mở Cài đặt → Phụ đề",
+    "searching": "Đang tìm…",
+    "noneFound": "Không tìm thấy phụ đề cho ngôn ngữ này",
+    "alreadyDownloaded": "đã tải",
+    "hearingImpaired": "HI",
+    "aiTranslated": "AI",
+    "langSubtitle": "Phụ đề {{lang}}",
+    "uploaderDownloads": "{{uploader}} · {{downloads}} lượt tải",
+    "savedOk": "✓ Đã tải phụ đề!",
+    "downloading": "Đang tải…",
+    "downloadCount": "↓ Tải ({{n}})",
+    "selectAbove": "Chọn phụ đề ở trên",
+    "noFilePath": "Không có đường dẫn tệp, cần tải xuống hoàn tất",
+    "close": "Đóng"
+  },
+  "wyzieKey": {
+    "invalidKey": "Key không hợp lệ, vui lòng thử lại.",
+    "extractFailed": "Không trích xuất được API key. Vui lòng sao chép thủ công.",
+    "title": "Wyzie Subs cần API key",
+    "subtitle": "Miễn phí, không cần tài khoản",
+    "intro": "Wyzie Subs giờ cần API key miễn phí. Nhận ngay bằng cách giải một captcha nhanh, không cần đăng ký.",
+    "getKey": "Nhận key miễn phí — mở trang đổi",
+    "haveKey": "Tôi đã có key — nhập thủ công",
+    "skipNoSubs": "Bỏ qua — dùng không có phụ đề",
+    "paste": "Dán Wyzie API key của bạn bên dưới. Có dạng <code>wyzie-xxxxxxxxxxxxxxxx</code>",
+    "back": "Quay lại",
+    "confirm": "Xác nhận & kiểm tra",
+    "captcha": "Hoàn tất captcha trong cửa sổ bật ra",
+    "pleaseWait": "Vui lòng chờ — key sẽ được lưu tự động…",
+    "validating": "Đang kiểm tra key…",
+    "saved": "Đã lưu API key! Đang tải phụ đề…",
+    "timeout": "Không nhận được key trong 10 giây.<br />Có thể captcha chưa hoàn tất, hoặc chuyển hướng thất bại.",
+    "tryAgain": "Thử lại",
+    "enterManually": "Nhập key thủ công",
+    "skip": "Bỏ qua"
+  },
+  "tv": {
+    "seasonCount_one": "{{count}} mùa",
+    "seasonCount_other": "{{count}} mùa",
+    "episodeCount_one": "{{count}} tập",
+    "episodeCount_other": "{{count}} tập",
+    "ageRestrictedSetting": "Không phù hợp với thiết lập độ tuổi của bạn",
+    "ageRestrictedRatingSetting": "Không phù hợp với thiết lập độ tuổi của bạn",
+    "trailer": "Trailer",
+    "cast": "Diễn viên",
+    "saved": "Đã lưu",
+    "back": "Quay lại",
+    "contextMenu": {
+      "markNotStarted": "Đánh dấu chưa xem",
+      "markWatched": "Đánh dấu đã xem",
+      "markUnwatched": "Đánh dấu chưa xem",
+      "markSeasonWatched": "Đánh dấu cả mùa đã xem",
+      "markSeasonUnwatched": "Đánh dấu cả mùa chưa xem"
+    },
+    "errors": {
+      "localPlayerFailed": "Không khởi động được trình phát cục bộ",
+      "episodeNotFound": "Không tìm thấy tập trên HiAnime",
+      "generic": "Lỗi",
+      "trySourceOrDub": "Thử nguồn khác, hoặc chuyển phụ đề/lồng tiếng.",
+      "resolveIdFailed": "Không xác định được {{idLabel}} cho nội dung này",
+      "errorTrySource": "{{error}}. Thử nguồn khác."
+    },
+    "popout": {
+      "playing": "Đang phát trong cửa sổ bật ra",
+      "closingReloads": "Đóng cửa sổ bật ra sẽ tải lại trình phát ở đây.",
+      "closeReturn": "Đóng cửa sổ & quay lại"
+    },
+    "autoplay": {
+      "upNext": "Tiếp theo",
+      "seasonEpisode": "Mùa {{season}} · Tập {{episode}}",
+      "startingIn": "Bắt đầu sau <num>{{seconds}}</num>s...",
+      "playNow": "Phát ngay",
+      "cancel": "Huỷ"
+    },
+    "player": {
+      "seasonEpisodeShort": "Mùa {{season}} · T{{episode}}",
+      "subtitlePreview": "Xem trước kiểu phụ đề",
+      "subtitleSource": "Nguồn phụ đề",
+      "watched": "Đã xem",
+      "markWatched": "Đánh dấu đã xem",
+      "loadingSource": "Đang tải {{source}}…",
+      "sourceFallback": "nguồn",
+      "source": "Nguồn",
+      "changeSource": "Đổi nguồn",
+      "toggleSubDub": "Chuyển phụ đề/lồng tiếng",
+      "sub": "PHỤ ĐỀ",
+      "dub": "LỒNG TIẾNG",
+      "blockedAdsTrackers": "Quảng cáo & trình theo dõi đã chặn",
+      "closePopout": "Đóng cửa sổ bật ra",
+      "popOutPlayer": "Bật trình phát ra cửa sổ",
+      "download": "Tải xuống",
+      "downloadingViewInDownloads": "Đang tải… - xem trong Tải xuống",
+      "alreadyDownloadedViewInDownloads": "Đã tải - xem trong Tải xuống",
+      "noTrackingTitle": "Nguồn này không tự động theo dõi tiến trình",
+      "noTracking": "không theo dõi",
+      "skip": "BỎ QUA",
+      "intro": "MỞ ĐẦU",
+      "outro": "KẾT THÚC",
+      "introMarker": "Mở đầu",
+      "outroMarker": "Kết thúc",
+      "percentWatched": "Đã xem {{percent}}%",
+      "markProgress": "Đánh dấu tiến trình:"
+    },
+    "episodes": {
+      "title": "Tập phim",
+      "more": "Thêm",
+      "releasingToday": "Phát hành hôm nay",
+      "daysLeft_one": "Còn {{count}} ngày",
+      "daysLeft_other": "Còn {{count}} ngày",
+      "seasonRightClick": "Nhấn chuột phải để đánh dấu cả mùa đã/chưa xem",
+      "specials": "Tập đặc biệt",
+      "season": "Mùa {{number}}",
+      "specialsWarning": "Hỗ trợ tập đặc biệt tuỳ nguồn. Nếu phát nhầm tập, hãy thử nguồn khác. Nhưng không thể đảm bảo tập đúng luôn có sẵn.",
+      "inappropriateAge": "Không phù hợp với độ tuổi của bạn",
+      "unreleased": "Chưa phát hành",
+      "playing": "Đang phát",
+      "downloadingClickView": "Đang tải… - nhấn để xem trong Tải xuống",
+      "downloadedClickView": "Đã tải - nhấn để xem trong Tải xuống"
+    }
+  }
+}

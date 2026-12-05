@@ -18,11 +18,14 @@ import {
   sourceIsAsync,
   sourceSupportsAnime,
   sourceIsAnimeCapable,
+  sourceIsDonghuaCapable,
   getAnimeSourceUrl,
   fetchAnilistData,
   cleanAnilistDescription,
   isAnimeContent,
+  isDonghuaContent,
   ANIME_DEFAULT_SOURCE,
+  DONGHUA_DEFAULT_SOURCE,
   NON_ANIME_DEFAULT_SOURCE,
   NEEDS_INTERCEPT,
   CLEAN_USER_AGENT,
@@ -75,8 +78,12 @@ import {
 import { useSourceId } from "../utils/useSourceId";
 import { setPlayerGamepadActive } from "../utils/gamepadPlayerState";
 import HiAnimeLoader from "../components/HiAnimeLoader";
+import PlayerSubtitlePanel from "../components/PlayerSubtitlePanel";
 import { useTranslation } from "react-i18next";
 import i18n from "../i18n";
+import { log as makeLog } from "../utils/log";
+
+const pageLog = makeLog("movie");
 
 export default function MoviePage({
   item,
@@ -121,6 +128,10 @@ export default function MoviePage({
     [playerSource],
   );
   const [showSourceMenu, setShowSourceMenu] = useState(false);
+  const [showSubPreview, setShowSubPreview] = useState(false);
+  const [subtitleOptions, setSubtitleOptions] = useState([]);
+  const [preferredSubId, setPreferredSubId] = useState(null);
+  const [chosenSubId, setChosenSubId] = useState(null);
   const [dubMode, setDubMode] = useState(
     () => storage.get(STORAGE_KEYS.HIANIME_DUB_MODE) || "sub",
   );
@@ -141,6 +152,8 @@ export default function MoviePage({
   // Refs mirror the above so the resolve-effect can guard without stale closures
   const resolvingUrlRef = useRef(false);
   const resolvedPlayerUrlRef = useRef(null);
+  const streamOkRef = useRef(false);
+  const streamFailoverRef = useRef(false);
   const [collection, setCollection] = useState(null); // { name, parts }
   // Webview loading overlay
   const [webviewLoading, setWebviewLoading] = useState(false);
@@ -161,6 +174,13 @@ export default function MoviePage({
   // Derived: detect anime before any effects so effects can use it
   const isAnime = useMemo(
     () => isAnimeContent(item, details),
+    [item.id, details],
+  );
+
+  // Chinese donghua is a separate bucket: the Vietnamese donghua sources
+  // (HHKungFu / HoaHinh4K) carry it, generic non-anime embeds usually do not.
+  const isDonghua = useMemo(
+    () => isDonghuaContent(item, details),
     [item.id, details],
   );
 
@@ -346,6 +366,8 @@ export default function MoviePage({
   // Fetch AniList data + auto-set source for anime/non-anime
   useEffect(() => {
     let mounted = true;
+    const saved = storage.get("playerSource");
+    const savedSrc = PLAYER_SOURCES.find((s) => s.id === saved);
     if (isAnime) {
       fetchAnilistData(item.title || item.name, "ANIME", item.id).then(
         (data) => {
@@ -355,24 +377,34 @@ export default function MoviePage({
       // Switch to anime source if current source is not an anime source
       // (anime-only tagged sources and anime-capable ones like Vidnest are fine)
       if (!sourceIsAnimeCapable(playerSource)) {
-        const saved = storage.get("playerSource");
-        setPlayerSource(
-          sourceIsAnimeCapable(saved) ? saved : ANIME_DEFAULT_SOURCE,
-        );
+        const next = sourceIsAnimeCapable(saved) ? saved : ANIME_DEFAULT_SOURCE;
+        pageLog.info("source:auto-anime", { from: playerSource, to: next });
+        setPlayerSource(next);
+      }
+    } else if (isDonghua) {
+      // Chinese animation: prefer a Vietnamese donghua source. A non-donghua
+      // embed (vidrift, vidsrc, …) frequently has no stream for donghua and just
+      // spins forever, so this is what "auto-pick a working source" means here.
+      if (!sourceIsDonghuaCapable(playerSource)) {
+        const next = sourceIsDonghuaCapable(saved)
+          ? saved
+          : DONGHUA_DEFAULT_SOURCE;
+        pageLog.info("source:auto-donghua", { from: playerSource, to: next });
+        setPlayerSource(next);
       }
     } else {
       // Switch back to non-anime source if current source is anime-only
       const currentSrc = PLAYER_SOURCES.find((s) => s.id === playerSource);
       if (currentSrc?.tag) {
-        const saved = storage.get("playerSource");
-        const savedSrc = PLAYER_SOURCES.find((s) => s.id === saved);
-        setPlayerSource(!savedSrc?.tag ? saved : NON_ANIME_DEFAULT_SOURCE);
+        const next = !savedSrc?.tag ? saved : NON_ANIME_DEFAULT_SOURCE;
+        pageLog.info("source:auto-non-anime", { from: playerSource, to: next });
+        setPlayerSource(next);
       }
     }
     return () => {
       mounted = false;
     };
-  }, [item.id, isAnime]);
+  }, [item.id, isAnime, isDonghua]);
 
   // Resolve HiAnime movie URL via main-process IPC (scraping, no CORS)
   useEffect(() => {
@@ -404,9 +436,18 @@ export default function MoviePage({
     setResolveError(null);
     const startTime = storage.get("dlTime_" + progressKey) || 0;
     let mounted = true;
+    pageLog.info("resolve:start", {
+      source: playerSource,
+      title,
+      tmdbId: item.id,
+      dub: dubMode,
+    });
     window.electron
       .resolveHiAnime({
+        source: playerSource,
         title,
+        tmdbId: item.id,
+        subtitleId: preferredSubId || undefined,
         seasonNumber: 1,
         episodeNumber: 1,
         isMovie: true,
@@ -414,14 +455,28 @@ export default function MoviePage({
       })
       .then((res) => {
         if (!mounted) return;
+        pageLog.info("resolve:result", {
+          ok: !!res?.ok,
+          url: res?.url,
+          source: res?.sourceName,
+          matched: res?.matchedTitle,
+          error: res?.error,
+        });
         if (res?.ok && res.url) {
           clearFailoverSource(epKey);
+          setSubtitleOptions(res.subtitleOptions || []);
+          setChosenSubId(res.subtitleId ?? null);
           if (res.isDirectMp4 !== undefined) {
             window.electron
               .setPlayerVideo({
                 url: res.url,
                 referer: res.referer || "https://hianime.at/",
                 subtitle: res.subtitle || null,
+                subtitleText: res.subtitleText || null,
+                subtitleFontSize:
+                  storage.get(STORAGE_KEYS.SUBTITLE_FONT_SIZE) || "medium",
+                subtitleBg: storage.get(STORAGE_KEYS.SUBTITLE_BG) || "semi",
+                deobfuscate: res.deobfuscate === true,
                 startTime,
               })
               .then((r) => {
@@ -442,6 +497,7 @@ export default function MoviePage({
           // automatically and remember the choice for next time.
           const next = getNextNonAsyncSource(playerSource);
           if (next) {
+            pageLog.warn("resolve:failover", { from: playerSource, to: next });
             setFailoverSource(epKey, next);
             setM3u8Url(null);
             setInterceptedSubs([]);
@@ -450,11 +506,13 @@ export default function MoviePage({
             setResolveError(null);
             setPlayerSource(next);
           } else {
+            pageLog.error("resolve:no-failover", { error: res?.error });
             setResolveError(res?.error || i18n.t("movie.notFoundOnHiAnime"));
           }
         }
       })
       .catch((e) => {
+        pageLog.error("resolve:threw", { error: String(e?.message || e) });
         if (mounted) setResolveError(e.message || i18n.t("movie.genericError"));
       })
       .finally(() => {
@@ -466,7 +524,7 @@ export default function MoviePage({
     return () => {
       mounted = false;
     };
-  }, [playing, playerSource, dubMode]);
+  }, [playing, playerSource, dubMode, preferredSubId]);
 
   useEffect(() => {
     if (!window.electron) return;
@@ -475,6 +533,60 @@ export default function MoviePage({
     });
     return () => window.electron.offM3u8Found(handler);
   }, []);
+
+  // Fail over when the current player's stream is dead (e.g. the provider's
+  // HLS manifest 404s). Debounced so an ad/noise 404 can't pre-empt a real 200.
+  useEffect(() => {
+    streamOkRef.current = false;
+    streamFailoverRef.current = false;
+  }, [item.id, playerSource, dubMode]);
+
+  useEffect(() => {
+    if (!window.electron) return;
+    let timer = null;
+    const onOk = () => {
+      streamOkRef.current = true;
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    };
+    const onErr = (d) => {
+      if (!playing || !sourceIsAsync(playerSource) || streamOkRef.current) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (streamOkRef.current || streamFailoverRef.current) return;
+        streamFailoverRef.current = true;
+        pageLog.warn("stream:dead", {
+          source: playerSource,
+          status: d?.status,
+          url: d?.url,
+        });
+        const epKey = `movie_${item.id}_${dubMode}`;
+        const next = getNextNonAsyncSource(playerSource);
+        if (next) {
+          setFailoverSource(epKey, next);
+          setM3u8Url(null);
+          setInterceptedSubs([]);
+          resolvedPlayerUrlRef.current = null;
+          setResolvedPlayerUrl(null);
+          resolvingUrlRef.current = false;
+          setResolvingUrl(false);
+          setResolveError(null);
+          setPlayerSource(next);
+        } else {
+          setResolveError(i18n.t("movie.notFoundOnHiAnime"));
+        }
+      }, 2500);
+    };
+    const hOk = window.electron.onStreamOk(onOk);
+    const hErr = window.electron.onStreamError(onErr);
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.electron.offStreamOk(hOk);
+      window.electron.offStreamError(hErr);
+    };
+  }, [playing, playerSource, item.id, dubMode]);
 
   // Close source dropdown on scroll or click-outside
   useEffect(() => {
@@ -601,14 +713,80 @@ export default function MoviePage({
     if (!playing) return;
     const wv = webviewRef.current;
     if (!wv) return;
-    const done = () => setWebviewLoading(false);
-    wv.addEventListener("did-finish-load", done);
-    wv.addEventListener("did-fail-load", done);
+    const currentUrl = () => {
+      try {
+        return wv.getURL();
+      } catch {
+        return "";
+      }
+    };
+    const asyncSrc = sourceIsAsync(playerSource);
+    const done = (kind, allowClear) => () => {
+      const url = currentUrl();
+      pageLog.info("webview:" + kind, { url, source: playerSource });
+      if (allowClear) setWebviewLoading(false);
+    };
+    const onReady = () => {
+      const url = currentUrl();
+      pageLog.info("webview:dom-ready", { url, source: playerSource });
+      // Async/local-player pages load instantly but the HLS still buffers, so
+      // keep the loading overlay until the video is actually ready (poll below).
+      if (!asyncSrc && url && url !== "about:blank") setWebviewLoading(false);
+    };
+    const onFinish = done("finish", !asyncSrc);
+    const onFail = done("fail", true);
+    wv.addEventListener("dom-ready", onReady);
+    wv.addEventListener("did-finish-load", onFinish);
+    wv.addEventListener("did-fail-load", onFail);
     return () => {
-      wv.removeEventListener("did-finish-load", done);
-      wv.removeEventListener("did-fail-load", done);
+      wv.removeEventListener("dom-ready", onReady);
+      wv.removeEventListener("did-finish-load", onFinish);
+      wv.removeEventListener("did-fail-load", onFail);
     };
   }, [playing, playerSource, item.id]);
+
+  // Keep the loader up for async/local-player sources until the video can play.
+  useEffect(() => {
+    if (!playing || !sourceIsAsync(playerSource) || !resolvedPlayerUrl) return;
+    let alive = true;
+    let attempts = 0;
+    const iv = setInterval(async () => {
+      if (!alive) return;
+      if (attempts++ > 150) {
+        clearInterval(iv);
+        return;
+      }
+      const wv = webviewRef.current;
+      if (!wv) return;
+      try {
+        const ready = await wv.executeJavaScript(
+          "(() => { const v = document.querySelector('video'); return !!(v && (v.readyState >= 2 || v.currentTime > 0.1)); })()",
+        );
+        if (ready) {
+          setWebviewLoading(false);
+          clearInterval(iv);
+        }
+      } catch {}
+    }, 400);
+    return () => {
+      alive = false;
+      clearInterval(iv);
+    };
+  }, [playing, playerSource, resolvedPlayerUrl]);
+
+  // Safety net: never let the loading overlay spin forever if the guest page
+  // never fires load events (hung resource, blocked subframe, …).
+  useEffect(() => {
+    if (!webviewLoading) return;
+    const t = setTimeout(() => {
+      pageLog.warn("webview:watchdog-clear", {
+        source: playerSource,
+        resolved: !!resolvedPlayerUrl,
+      });
+      setWebviewLoading(false);
+    }, 25000);
+    return () => clearTimeout(t);
+  }, [webviewLoading, playerSource, resolvedPlayerUrl]);
 
   // ── Auto-track progress + auto-watched every 5s ──────────────────────────
   useEffect(() => {
@@ -722,8 +900,8 @@ export default function MoviePage({
     setM3u8Url(null);
     setInterceptedSubs([]);
     setPlaying(true);
-    onHistory({ ...d, media_type: "movie" });
-  }, [d, onHistory]);
+    onHistory({ ...d, media_type: "movie", _adult: item?._adult === true });
+  }, [d, onHistory, item]);
 
   // Intercept fullscreen requests from embedded players (vidsrc / 2embed use
   // the native Fullscreen API which would otherwise fullscreen the entire app).
@@ -1149,8 +1327,63 @@ export default function MoviePage({
                     : "visible",
               }}
             />
+            <PlayerSubtitlePanel
+              open={showSubPreview}
+              onClose={() => setShowSubPreview(false)}
+              onApplyStyle={(css) => {
+                  try {
+                    webviewRef.current?.executeJavaScript(
+                      "(() => { const s = document.getElementById('cue-style'); if (s) s.textContent = " +
+                        JSON.stringify(css) +
+                        "; })()",
+                    );
+                  } catch {}
+                }}
+            />
             {/* Left-side overlay button group, flex row, no fixed px offsets */}
             <div className="player-overlay-group">
+                {subtitleOptions.length > 1 && (
+                  <select
+                    value={chosenSubId ?? ""}
+                    onChange={(e) => {
+                      const v = e.target.value === "" ? null : Number(e.target.value);
+                      setM3u8Url(null);
+                      setInterceptedSubs([]);
+                      resolvedPlayerUrlRef.current = null;
+                      setResolvedPlayerUrl(null);
+                      resolvingUrlRef.current = false;
+                      setResolvingUrl(false);
+                      setResolveError(null);
+                      setPreferredSubId(v);
+                    }}
+                    title={t("movie.subtitleSource")}
+                    style={{
+                      background: "var(--surface2)",
+                      color: "var(--text)",
+                      border: "1px solid var(--border)",
+                      borderRadius: "var(--radius)",
+                      padding: "6px 8px",
+                      fontSize: 12,
+                      cursor: "pointer",
+                    }}
+                  >
+                    {subtitleOptions.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {`${o.language || "?"}${o.releaseName ? " · " + o.releaseName : ""}`}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                
+              <button
+                className="player-overlay-btn"
+                onClick={() => setShowSubPreview((v) => !v)}
+                title={t("movie.subtitlePreview")}
+                aria-pressed={showSubPreview}
+                style={showSubPreview ? { color: "var(--red)" } : undefined}
+              >
+                CC
+              </button>
               <button
                 ref={sourceRef}
                 className="player-overlay-btn"
@@ -1167,7 +1400,8 @@ export default function MoviePage({
                   t("movie.source")}
               </button>
               {/* Sub/Dub toggle: HiAnime, and anime-capable sources (Vidnest) on anime titles */}
-              {(sourceIsAsync(playerSource) ||
+              {((sourceIsAsync(playerSource) &&
+                sourceIsAnimeCapable(playerSource)) ||
                 (isAnime && sourceSupportsAnime(playerSource))) && (
                 <button
                   className="player-overlay-btn"

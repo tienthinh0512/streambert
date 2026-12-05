@@ -63,6 +63,19 @@ const SITE_RULES = [
       'button.tabbable.p-2.rounded-full:has(> span.text-xl > svg[width="18"][height="18"])',
     ),
   },
+  {
+    // HHKungFu watch pages: keep only the player wrapper
+    hosts: ["hhkungfu.ee"],
+    css:
+      onlyElementCss("#halim-player-wrapper") +
+      "#halim-player-wrapper iframe{height:100%!important;width:100%!important;}",
+  },
+  {
+    // HoaHinh4K episode pages: keep only the player iframe (CloudBeta refuses
+    // top-level playback, so we load the page and show only its iframe)
+    hosts: ["hoathinh4k9.top", "hoathinh4k8.top", "hoathinh4k7.top"],
+    css: onlyElementCss("#iajosijs9872218hUYuyg"),
+  },
 
   // try to remove popup ads (doesnt really work)
   {

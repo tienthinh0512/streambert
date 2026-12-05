@@ -11,7 +11,7 @@ export default function SubtitleDownloaderModal({
   onSubtitleDeleted,
   onOpenSettings,
 }) {
-  const defaultLang = storage.get(STORAGE_KEYS.SUBTITLE_LANG) || "en";
+  const defaultLang = storage.get(STORAGE_KEYS.SUBTITLE_LANG) || "vi";
   const [subdlApiKey, setSubdlApiKey] = useState(null); // null = not yet loaded
   const [wyzieApiKey, setWyzieApiKey] = useState(null); // null = not yet loaded
 

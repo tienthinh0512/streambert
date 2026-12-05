@@ -7,7 +7,7 @@ const IMG_BASE = "https://image.tmdb.org/t/p";
 function getTmdbLanguage() {
   try {
     const raw = localStorage.getItem("streambert_tmdbLang");
-    return raw ? JSON.parse(raw) : "en-US";
+    return raw ? JSON.parse(raw) : "vi-VN";
   } catch {
     return "en-US";
   }
@@ -284,6 +284,61 @@ export const PLAYER_SOURCES = [
     movieUrl: (id) => `https://on.kinohub.vip/movie/${id}`,
   },
   {
+    id: "vietsub",
+    label: "Vietsub",
+    tag: null,
+    note: "🇻🇳", // Vietnamese subtitles/dubs via phimapi.com (motchill/ophim catalogue)
+    supportsProgress: true,
+    async: true, // resolved by the main process (title -> slug -> m3u8)
+    params: {},
+    movieUrl: (_id) => "https://phimapi.com",
+    tvUrl: (_id, _season, _ep) => "https://phimapi.com",
+  },
+  {
+    id: "nguonc",
+    label: "NguonC",
+    tag: null,
+    note: "🇻🇳", // Vietnamese catalog (nguonc.com), direct embed player
+    supportsProgress: false,
+    async: true, // resolved by the main process (title -> slug -> embed)
+    params: {},
+    movieUrl: (_id) => "https://phim.nguonc.com",
+    tvUrl: (_id, _season, _ep) => "https://phim.nguonc.com",
+  },
+  {
+    id: "auraflix",
+    label: "AuraFlix",
+    tag: null,
+    note: "High-speed (no login)", // public aggregator + HLS proxy, no account needed
+    supportsProgress: true,
+    async: true, // resolved by the main process (catalogue -> AuraFlix proxy)
+    params: {},
+    movieUrl: (_id) => "https://auraflix.vip",
+    tvUrl: (_id, _season, _ep) => "https://auraflix.vip",
+  },
+  {
+    id: "daophim",
+    label: "DaoPhim",
+    tag: null,
+    note: "🇻🇳", // Vietnamese catalog (daophim.lat API), auto-picks fastest server
+    supportsProgress: false,
+    async: true, // resolved by the main process (search -> detail -> best server)
+    params: {},
+    movieUrl: (_id) => "https://daophim.lat",
+    tvUrl: (_id, _season, _ep) => "https://daophim.lat",
+  },
+  {
+    id: "phimbud",
+    label: "Phimbud",
+    tag: null,
+    note: "🇻🇳 🔑", // Vietnamese, requires login in Settings -> Phimbud
+    supportsProgress: true,
+    async: true, // resolved by the main process (authenticated API -> m3u8)
+    params: {},
+    movieUrl: (_id) => "https://phimbud.com",
+    tvUrl: (_id, _season, _ep) => "https://phimbud.com",
+  },
+  {
     id: "hianime",
     label: "HiAnime",
     tag: "ANIME",
@@ -293,6 +348,30 @@ export const PLAYER_SOURCES = [
     params: {},
     movieUrl: (_id) => "https://hianime.at",
     tvUrl: (_id, _season, _ep) => "https://hianime.at",
+  },
+  {
+    id: "hoathinh4k",
+    label: "HoaHinh4K",
+    tag: "ANIME",
+    note: "🇻🇳 4K", // Vietnamese donghua, resolves public player without login/VIP
+    supportsProgress: false,
+    async: true, // resolved by the main process (search -> series -> embed)
+    donghua: true,
+    params: {},
+    movieUrl: (_id) => "https://hoathinh4k9.top",
+    tvUrl: (_id, _season, _ep) => "https://hoathinh4k9.top",
+  },
+  {
+    id: "hhkungfu",
+    label: "HHKungFu",
+    tag: "ANIME",
+    note: "🇻🇳 HD", // Vietnamese donghua, public player page without login/VIP
+    supportsProgress: false,
+    async: true, // resolved by the main process (search -> series -> watch page)
+    donghua: true,
+    params: {},
+    movieUrl: (_id) => "https://hhkungfu.ee",
+    tvUrl: (_id, _season, _ep) => "https://hhkungfu.ee",
   },
 ];
 
@@ -472,6 +551,12 @@ export const sourceSupportsAnime = (sourceId) =>
 export const sourceIsAnimeCapable = (sourceId) => {
   const src = PLAYER_SOURCES.find((s) => s.id === sourceId);
   return !!(src && (src.tag || src.supportsAnime));
+};
+
+// Source carries Chinese donghua (Vietnamese donghua catalogues)
+export const sourceIsDonghuaCapable = (sourceId) => {
+  const src = PLAYER_SOURCES.find((s) => s.id === sourceId);
+  return !!src?.donghua;
 };
 
 /**
@@ -722,8 +807,27 @@ export const isAnimeContent = (item, details) => {
   return hasAnimation && (lang === "ja" || countries.includes("JP"));
 };
 
+// Chinese animation ("donghua"). Handled separately from Japanese anime so the
+// Vietnamese donghua sources (HHKungFu / HoaHinh4K) are auto-selected instead of
+// a generic non-anime embed that has no stream for it.
+export const isDonghuaContent = (item, details) => {
+  const d = details || item;
+  const lang = String(d.original_language || "").toLowerCase();
+  const countries = (d.origin_country || []).map((c) => String(c).toUpperCase());
+  const genreIds = d.genre_ids || (d.genres || []).map((g) => g.id);
+  const hasAnimation = genreIds.includes(16);
+  if (!hasAnimation) return false;
+  return (
+    lang === "zh" ||
+    lang === "cn" ||
+    lang === "bo" ||
+    ["CN", "TW", "HK"].some((c) => countries.includes(c))
+  );
+};
+
 // Default sources
 export const ANIME_DEFAULT_SOURCE = "hianime";
+export const DONGHUA_DEFAULT_SOURCE = "hhkungfu";
 export const NON_ANIME_DEFAULT_SOURCE = "vidrift";
 
 // ── Episode Group fetch (localStorage + in-memory cache, 7-day TTL) ─────────
