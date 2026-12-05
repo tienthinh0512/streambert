@@ -18,6 +18,7 @@ export default function AdultCategoryPage({ source, title, onBack }) {
   const [sort, setSort] = useState("default");
   const sentinelRef = useRef(null);
   const activeTagRef = useRef(null);
+  const reqRef = useRef(0);
 
   useEffect(() => {
     activeTagRef.current = activeTag;
@@ -26,6 +27,7 @@ export default function AdultCategoryPage({ source, title, onBack }) {
   const load = useCallback(
     async (p, tag) => {
       if (!source) return;
+      const gen = ++reqRef.current;
       setLoading(true);
       setError(null);
       try {
@@ -34,20 +36,33 @@ export default function AdultCategoryPage({ source, title, onBack }) {
           page: p,
           tag: tag ?? null,
         });
+        if (gen !== reqRef.current) return;
         const r = res || {};
         const arr = Array.isArray(r.items)
           ? r.items.filter((x) => x && x.id != null)
           : [];
-        setItems((prev) => (p === 1 ? arr : [...prev, ...arr]));
-        setHasMore(Boolean(r.hasMore) && arr.length > 0);
+        if (p === 1) {
+          setItems(arr);
+          setHasMore(Boolean(r.hasMore) && arr.length > 0);
+        } else {
+          setItems((prev) => {
+            const seen = new Set(prev.map((x) => `${x.id}`));
+            const fresh = arr.filter((x) => !seen.has(`${x.id}`));
+            setHasMore(Boolean(r.hasMore) && fresh.length > 0);
+            return [...prev, ...fresh];
+          });
+        }
         if (Array.isArray(r.tags)) setTags(r.tags);
         else if (!tag) setTags([]);
       } catch (e) {
+        if (gen !== reqRef.current) return;
         setError(String(e?.message || e));
         setHasMore(false);
       } finally {
-        setLoading(false);
-        if (p === 1) setLoaded(true);
+        if (gen === reqRef.current) {
+          setLoading(false);
+          if (p === 1) setLoaded(true);
+        }
       }
     },
     [source],

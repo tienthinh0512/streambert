@@ -5,6 +5,8 @@ const { ipcMain, net } = require("electron");
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 
+const PORNHUB_TAGS = ["milf","anal","teen","asian","big-tits","creampie","pov","amateur","lesbian","threesome"];
+
 async function fetchJson(url) {
   const res =
     net && typeof net.fetch === "function"
@@ -320,7 +322,11 @@ async function browse(source, { page = 1, tag = null } = {}) {
         if (tag) url += `&tags[]=${encodeURIComponent(tag)}`;
         const json = parseJsonText(await fetchText(url));
         const raw = json && Array.isArray(json.videos) ? json.videos.length : 0;
-        return { items: normalizePornhub(json), hasMore: raw >= 20 };
+        return {
+          items: normalizePornhub(json),
+          hasMore: raw >= 20,
+          tags: PORNHUB_TAGS,
+        };
       }
       case "eporner": {
         const url =

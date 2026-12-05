@@ -22,8 +22,7 @@ function AdultSourceRow({ source, label, onOpenCategory, onPlay }) {
   const [items, setItems] = useState([]);
   useEffect(() => {
     let alive = true;
-    window.electron
-      ?.adultBrowse?.({ source, page: 1 })
+    Promise.resolve(window.electron?.adultBrowse?.({ source, page: 1 }))
       .then((r) => {
         if (!alive) return;
         const arr = Array.isArray(r?.items) ? r.items : [];
