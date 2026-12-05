@@ -92,6 +92,168 @@ async function xvideos() {
   }
 }
 
+// ── Pure parsers / normalizers (no network; exported for tests) ──────────────
+function safeFromCode(code) {
+  try {
+    return String.fromCodePoint(code);
+  } catch {
+    return "";
+  }
+}
+
+function decodeEntities(s) {
+  if (s == null) return "";
+  return String(s)
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => safeFromCode(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => safeFromCode(parseInt(d, 10)))
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&amp;/gi, "&");
+}
+
+function getAttr(tag, name) {
+  const re = new RegExp(name + "\\s*=\\s*(\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", "i");
+  const m = tag.match(re);
+  if (!m) return "";
+  return m[2] ?? m[3] ?? m[4] ?? "";
+}
+
+function normalizePornhub(json) {
+  try {
+    const videos = json && Array.isArray(json.videos) ? json.videos : [];
+    const out = [];
+    const seen = new Set();
+    for (const v of videos) {
+      if (!v) continue;
+      const id = v.video_id != null ? String(v.video_id) : "";
+      const thumb = thumbOf(v);
+      if (!id || !thumb || seen.has(id)) continue;
+      seen.add(id);
+      out.push({
+        id,
+        title: decodeEntities(v.title || ""),
+        thumb,
+        playUrl: `https://www.pornhub.com/embed/${id}`,
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function normalizeEporner(json) {
+  try {
+    const videos = json && Array.isArray(json.videos) ? json.videos : [];
+    const out = [];
+    const seen = new Set();
+    for (const v of videos) {
+      if (!v) continue;
+      const id = v.id != null ? String(v.id) : "";
+      const thumb = thumbOf(v);
+      if (!id || !thumb || seen.has(id)) continue;
+      seen.add(id);
+      out.push({
+        id,
+        title: decodeEntities(v.title || ""),
+        thumb,
+        playUrl: `https://www.eporner.com/embed/${id}`,
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function parseXvidVN(html) {
+  try {
+    if (typeof html !== "string" || !html) return [];
+    const out = [];
+    const seen = new Set();
+    const anchorRe = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
+    let m;
+    while ((m = anchorRe.exec(html))) {
+      const attrs = m[1] || "";
+      const inner = m[2] || "";
+      const href = getAttr(attrs, "href");
+      const hm = href.match(/\/video\.([a-z0-9]+)\//i);
+      if (!hm) continue;
+      const id = hm[1];
+      const imgM = inner.match(/<img\b([^>]*)>/i);
+      let thumb = "";
+      if (imgM) {
+        thumb =
+          getAttr(imgM[1], "data-src") ||
+          getAttr(imgM[1], "data-thumb") ||
+          getAttr(imgM[1], "src");
+      }
+      if (!thumb || seen.has(id)) continue;
+      seen.add(id);
+      let title = getAttr(attrs, "title");
+      if (!title && imgM) {
+        title = getAttr(imgM[1], "title") || getAttr(imgM[1], "alt");
+      }
+      out.push({
+        id,
+        title: decodeEntities(title),
+        thumb,
+        playUrl: `https://xvideovn.com/embedframe/${id}`,
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function parseViet69(html) {
+  try {
+    if (typeof html !== "string" || !html) return [];
+    const out = [];
+    const seen = new Set();
+    const anchorRe = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
+    let m;
+    while ((m = anchorRe.exec(html))) {
+      const attrs = m[1] || "";
+      const inner = m[2] || "";
+      const href = getAttr(attrs, "href");
+      if (!href) continue;
+      const imgM = inner.match(/<img\b([^>]*)>/i);
+      if (!imgM) continue;
+      const thumb =
+        getAttr(imgM[1], "src") || getAttr(imgM[1], "data-src");
+      if (!thumb || !/img\.viedn\.net\/uploads/i.test(thumb)) continue;
+      let abs;
+      try {
+        abs = new URL(href, "https://viet69.be");
+      } catch {
+        continue;
+      }
+      const segs = abs.pathname.split("/").filter(Boolean);
+      const id = segs.length ? segs[segs.length - 1] : "";
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      let title = getAttr(attrs, "title");
+      if (!title) {
+        title = getAttr(imgM[1], "title") || getAttr(imgM[1], "alt");
+      }
+      out.push({
+        id,
+        title: decodeEntities(title),
+        thumb,
+        playUrl: abs.href,
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 function register() {
   ipcMain.handle("adult-catalog", async () => {
     const [p, j, x] = await Promise.all([pornhub(), javhd(), xvideos()]);
@@ -99,4 +261,12 @@ function register() {
   });
 }
 
-module.exports = { register };
+module.exports = {
+  register,
+  _internal: {
+    normalizePornhub,
+    normalizeEporner,
+    parseXvidVN,
+    parseViet69,
+  },
+};
