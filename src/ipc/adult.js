@@ -115,7 +115,11 @@ function decodeEntities(s) {
 }
 
 function getAttr(tag, name) {
-  const re = new RegExp(name + "\\s*=\\s*(\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", "i");
+  const esc = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(
+    "(?:^|\\s)" + esc + "\\s*=\\s*(\"([^\"]*)\"|'([^']*)'|([^\\s>]+))",
+    "i",
+  );
   const m = tag.match(re);
   if (!m) return "";
   return m[2] ?? m[3] ?? m[4] ?? "";
@@ -135,7 +139,7 @@ function normalizePornhub(json) {
       out.push({
         id,
         title: decodeEntities(v.title || ""),
-        thumb,
+        thumb: decodeEntities(thumb),
         playUrl: `https://www.pornhub.com/embed/${id}`,
       });
     }
@@ -159,7 +163,7 @@ function normalizeEporner(json) {
       out.push({
         id,
         title: decodeEntities(v.title || ""),
-        thumb,
+        thumb: decodeEntities(thumb),
         playUrl: `https://www.eporner.com/embed/${id}`,
       });
     }
@@ -200,7 +204,7 @@ function parseXvidVN(html) {
       out.push({
         id,
         title: decodeEntities(title),
-        thumb,
+        thumb: decodeEntities(thumb),
         playUrl: `https://xvideovn.com/embedframe/${id}`,
       });
     }
@@ -220,12 +224,15 @@ function parseViet69(html) {
     while ((m = anchorRe.exec(html))) {
       const attrs = m[1] || "";
       const inner = m[2] || "";
-      const href = getAttr(attrs, "href");
+      const href = decodeEntities(getAttr(attrs, "href"));
       if (!href) continue;
       const imgM = inner.match(/<img\b([^>]*)>/i);
       if (!imgM) continue;
-      const thumb =
-        getAttr(imgM[1], "src") || getAttr(imgM[1], "data-src");
+      const rawThumb =
+        getAttr(imgM[1], "data-src") ||
+        getAttr(imgM[1], "data-original") ||
+        getAttr(imgM[1], "src");
+      const thumb = decodeEntities(rawThumb);
       if (!thumb || !/img\.viedn\.net\/uploads/i.test(thumb)) continue;
       let abs;
       try {

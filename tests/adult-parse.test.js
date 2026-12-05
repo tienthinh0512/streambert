@@ -33,3 +33,25 @@ test("parsers tolerate junk without throwing", () => {
   assert.deepStrictEqual(_internal.parseXvidVN(""), []);
   assert.deepStrictEqual(_internal.parseViet69("<div></div>"), []);
 });
+
+test("parsers dedupe by id", () => {
+  const out = _internal.normalizePornhub({
+    videos: [
+      { video_id: "dup", title: "A", default_thumb: "http://t/a.jpg" },
+      { video_id: "dup", title: "B", default_thumb: "http://t/b.jpg" },
+    ],
+  });
+  assert.strictEqual(out.length, 1);
+  assert.strictEqual(out[0].id, "dup");
+});
+
+test("parsers skip entries without a thumb", () => {
+  const out = _internal.normalizePornhub({
+    videos: [
+      { video_id: "nothumb", title: "N" },
+      { video_id: "ok", title: "O", default_thumb: "http://t/o.jpg" },
+    ],
+  });
+  assert.strictEqual(out.length, 1);
+  assert.strictEqual(out[0].id, "ok");
+});
