@@ -101,6 +101,7 @@ contextBridge.exposeInMainWorld("electron", {
   phimbudStatus: () => ipcRenderer.invoke("phimbud-status"),
   phimbudHome: () => ipcRenderer.invoke("phimbud-home"),
   adultCatalog: () => ipcRenderer.invoke("adult-catalog"),
+  adultBrowse: (args) => ipcRenderer.invoke("adult-browse", args),
 
   // App version (from package.json via Electron)
   getAppVersion: () => ipcRenderer.invoke("get-app-version"),

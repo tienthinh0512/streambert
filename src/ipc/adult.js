@@ -14,6 +14,31 @@ async function fetchJson(url) {
   return res.json();
 }
 
+// GET arbitrary text/JSON with a desktop UA, redirects and a 12s timeout.
+// Never throws: returns null on non-2xx/failure.
+async function fetchText(url) {
+  const ctrl =
+    typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), 12000) : null;
+  try {
+    const opts = {
+      headers: { "User-Agent": UA, Accept: "text/html,application/json" },
+      redirect: "follow",
+    };
+    if (ctrl) opts.signal = ctrl.signal;
+    const res =
+      net && typeof net.fetch === "function"
+        ? await net.fetch(url, opts)
+        : await fetch(url, opts);
+    if (!res || !res.ok) return null;
+    return await res.text();
+  } catch {
+    return null;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 function thumbOf(v) {
   const t = v.default_thumb ?? v.thumb;
   if (typeof t === "string") return t;
@@ -261,15 +286,84 @@ function parseViet69(html) {
   }
 }
 
+function parseJsonText(txt) {
+  if (!txt) return null;
+  try {
+    return JSON.parse(txt);
+  } catch {
+    return null;
+  }
+}
+
+// ── Unified browse API ──────────────────────────────────────────────────────
+// Returns { items, hasMore } for the requested source/page. Never throws.
+async function browse(source, { page = 1, tag = null } = {}) {
+  const p = Number(page) > 0 ? Number(page) : 1;
+  try {
+    switch (source) {
+      case "pornhub": {
+        let url = `https://www.pornhub.com/webmasters/search?search=&page=${p}`;
+        if (tag) url += `&tags[]=${encodeURIComponent(tag)}`;
+        const items = normalizePornhub(parseJsonText(await fetchText(url)));
+        return { items, hasMore: items.length >= 20 };
+      }
+      case "eporner": {
+        const url =
+          "https://www.eporner.com/api/v2/video/search/" +
+          `?query=${encodeURIComponent(tag || "")}` +
+          `&per_page=30&page=${p}&thumbsize=medium&order=top-weekly`;
+        const items = normalizeEporner(parseJsonText(await fetchText(url)));
+        return { items, hasMore: items.length >= 20 };
+      }
+      case "javhd": {
+        const json = parseJsonText(
+          await fetchText("https://javhd.com/en/api/content_block?block=new"),
+        );
+        const tpl = json && Array.isArray(json.template) ? json.template : [];
+        const items = [];
+        for (const d of tpl) {
+          if (!d) continue;
+          const th = d.thumbs || {};
+          items.push({
+            id: String(d.id),
+            title: d.title || "",
+            thumb: th["468x264"] || th["940x530"] || "",
+            playUrl: d.video || d.videoMedium || "",
+          });
+        }
+        return { items, hasMore: false };
+      }
+      case "xvidvn": {
+        const html = await fetchText(`https://xvideovn.com/?p=${p}`);
+        const items = parseXvidVN(html || "");
+        return { items, hasMore: items.length >= 10 };
+      }
+      case "viet69": {
+        const html = await fetchText(`https://viet69.be/page/${p}/`);
+        const items = parseViet69(html || "");
+        return { items, hasMore: items.length >= 10 };
+      }
+      default:
+        return { items: [], hasMore: false };
+    }
+  } catch {
+    return { items: [], hasMore: false };
+  }
+}
+
 function register() {
   ipcMain.handle("adult-catalog", async () => {
     const [p, j, x] = await Promise.all([pornhub(), javhd(), xvideos()]);
     return { pornhub: p, javhd: j, xvideos: x };
   });
+  ipcMain.handle("adult-browse", (_e, args = {}) =>
+    browse(args.source, { page: args.page, tag: args.tag }),
+  );
 }
 
 module.exports = {
   register,
+  browse,
   _internal: {
     normalizePornhub,
     normalizeEporner,
