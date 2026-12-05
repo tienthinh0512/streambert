@@ -13,17 +13,46 @@ import { loadHomeLayout, loadHomeViewMode } from "../utils/homeLayout";
 // Vietnamese / Asian catalogue rows (TMDB discover so they open with the
 // existing TMDB-driven detail/player pages). Mirrors the sections typical of
 // Vietnamese streaming sites.
-function AdultRow({ name, items, onOpen }) {
-  if (!items || items.length === 0) return null;
+// One 18+ source preview row. Fetches page 1 via the main-process
+// `adultBrowse` IPC; the title opens the native category page, thumbnails
+// open the in-app window. Only mounted when adult mode is on (parent gates
+// it), so no adult fetch happens while locked. Failures resolve to an empty
+// row and never break Home.
+function AdultSourceRow({ source, label, onOpenCategory, onPlay }) {
+  const [items, setItems] = useState([]);
+  useEffect(() => {
+    let alive = true;
+    window.electron
+      ?.adultBrowse?.({ source, page: 1 })
+      .then((r) => {
+        if (!alive) return;
+        const arr = Array.isArray(r?.items) ? r.items : [];
+        setItems(arr.filter((x) => x && x.id != null).slice(0, 12));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [source]);
+
+  if (items.length === 0) return null;
   return (
     <div className="adult-api-row">
-      <div className="section-title">{name}</div>
+      <div className="section-title">
+        <button
+          type="button"
+          className="nf-title-btn"
+          onClick={() => onOpenCategory?.(source, label)}
+        >
+          {label}
+        </button>
+      </div>
       <div className="adult-media-grid">
         {items.map((it) => (
           <button
             key={it.id}
             className="adult-media"
-            onClick={() => onOpen(it.playUrl, name)}
+            onClick={() => onPlay(it)}
             title={it.title}
           >
             {it.thumb ? (
@@ -39,12 +68,12 @@ function AdultRow({ name, items, onOpen }) {
   );
 }
 
-const ADULT_SITES = [
-  { name: "Pornhub", url: "https://www.pornhub.com/" },
-  { name: "Viet69", url: "https://viet69x.com/" },
-  { name: "JavHD", url: "https://javhd.com/" },
-  { name: "Xvideos", url: "https://www.xvideos.com/" },
-  { name: "Xnxx", url: "https://www.xnxx.com/" },
+const ADULT_SOURCES = [
+  { source: "pornhub", label: "Pornhub" },
+  { source: "eporner", label: "Eporner" },
+  { source: "javhd", label: "JavHD" },
+  { source: "viet69", label: "Viet69" },
+  { source: "xvidvn", label: "XvidVN" },
 ];
 
 const DISCOVER_ROWS = {
@@ -258,6 +287,7 @@ export default function HomePage({
   history,
   apiKey,
   onOpenCategory,
+  onOpenAdultCategory,
 }) {
   const { t, i18n } = useTranslation();
   const [heroIdx, setHeroIdx] = useState(0);
@@ -274,7 +304,6 @@ export default function HomePage({
     return v === 1 || v === true || v === "1";
   });
   const [adultItems, setAdultItems] = useState([]);
-  const [adultCatalog, setAdultCatalog] = useState({ pornhub: [], javhd: [], xvideos: [] });
   const adultRef = useRef(null);
   const [becauseTitle, setBecauseTitle] = useState(null);
   const [trendingMode, setTrendingMode] = useState(() =>
@@ -416,6 +445,21 @@ export default function HomePage({
 
   // 18+ content lives only in the dedicated hidden "adult" row.
   const vis = useCallback((arr) => arr || [], []);
+
+  // Open an 18+ video in the in-app window. Never touches history.
+  const openAdultPlay = useCallback((it) => {
+    if (!it || !it.playUrl) return;
+    const label = it.title || "18+";
+    try {
+      if (window.electron?.openPipWindow) {
+        window.electron.openPipWindow(it.playUrl, label, null);
+      } else {
+        window.electron?.openExternal?.(it.playUrl);
+      }
+    } catch {
+      window.electron?.openExternal?.(it.playUrl);
+    }
+  }, []);
 
   const itemRestricted = useCallback(
     (item) =>
@@ -707,21 +751,6 @@ export default function HomePage({
       } catch {}
     }, 500);
     return () => clearTimeout(t);
-  }, [adultMode]);
-
-  // Fetch 18+ site catalogs (Pornhub / JavHD APIs) when unlocked
-  useEffect(() => {
-    if (!adultMode) return;
-    let alive = true;
-    window.electron
-      ?.adultCatalog?.()
-      .then((d) => {
-        if (alive) setAdultCatalog(d || { pornhub: [], javhd: [] });
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
   }, [adultMode]);
 
   // Fetch Vietnamese / Asian catalogue rows (only the visible ones)
@@ -1120,63 +1149,15 @@ export default function HomePage({
                   onTitleClick={titleClick}
                 />
               )}
-              <AdultRow
-                name="Pornhub"
-                items={adultCatalog.pornhub}
-                onOpen={(url, name) => {
-                  try {
-                    window.electron?.openPipWindow?.(url, name || "18+", null);
-                  } catch {
-                    window.electron?.openExternal?.(url);
-                  }
-                }}
-              />
-              <AdultRow
-                name="Xvideos"
-                items={adultCatalog.xvideos}
-                onOpen={(url, name) => {
-                  try {
-                    window.electron?.openPipWindow?.(url, name || "18+", null);
-                  } catch {
-                    window.electron?.openExternal?.(url);
-                  }
-                }}
-              />
-              <AdultRow
-                name="JavHD"
-                items={adultCatalog.javhd}
-                onOpen={(url, name) => {
-                  try {
-                    window.electron?.openPipWindow?.(url, name || "18+", null);
-                  } catch {
-                    window.electron?.openExternal?.(url);
-                  }
-                }}
-              />
-              <div className="adult-sites">
-                <div className="section-title">
-                  {t("home.rows.adultSites")}
-                </div>
-                <div className="adult-sites-grid">
-                  {ADULT_SITES.map((s) => (
-                    <button
-                      key={s.name}
-                      className="adult-site"
-                      onClick={() => {
-                        try {
-                          if (window.electron?.openPipWindow)
-                            window.electron.openPipWindow(s.url, s.name, null);
-                          else window.electron?.openExternal?.(s.url);
-                        } catch {
-                          window.electron?.openExternal?.(s.url);
-                        }
-                      }}
-                    >
-                      {s.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              {ADULT_SOURCES.map((s) => (
+                <AdultSourceRow
+                  key={s.source}
+                  source={s.source}
+                  label={s.label}
+                  onOpenCategory={onOpenAdultCategory}
+                  onPlay={openAdultPlay}
+                />
+              ))}
             </div>
           );
         }
