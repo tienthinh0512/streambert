@@ -63,15 +63,7 @@ async function pornhub() {
 async function javhd() {
   try {
     const d = await fetchJson("https://javhd.com/en/api/content_block?block=new");
-    return (d.template || []).slice(0, 24).map((v) => {
-      const th = v.thumbs || {};
-      return {
-        id: String(v.id),
-        title: v.title || "",
-        thumb: th["468x264"] || th["940x530"] || th["374x233"] || "",
-        playUrl: v.video || v.videoMedium || "",
-      };
-    });
+    return normalizeJavhd(d).slice(0, 24);
   } catch {
     return [];
   }
@@ -198,6 +190,28 @@ function normalizeEporner(json) {
   }
 }
 
+function normalizeJavhd(json) {
+  try {
+    const tpl = json && Array.isArray(json.template) ? json.template : [];
+    const out = [];
+    for (const d of tpl) {
+      if (!d) continue;
+      const id = d.id != null ? String(d.id) : "";
+      if (!id) continue;
+      const th = d.thumbs || {};
+      out.push({
+        id,
+        title: d.title || "",
+        thumb: th["468x264"] || th["940x530"] || th["374x233"] || "",
+        playUrl: d.video || d.videoMedium || "",
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 function parseXvidVN(html) {
   try {
     if (typeof html !== "string" || !html) return [];
@@ -304,44 +318,36 @@ async function browse(source, { page = 1, tag = null } = {}) {
       case "pornhub": {
         let url = `https://www.pornhub.com/webmasters/search?search=&page=${p}`;
         if (tag) url += `&tags[]=${encodeURIComponent(tag)}`;
-        const items = normalizePornhub(parseJsonText(await fetchText(url)));
-        return { items, hasMore: items.length >= 20 };
+        const json = parseJsonText(await fetchText(url));
+        const raw = json && Array.isArray(json.videos) ? json.videos.length : 0;
+        return { items: normalizePornhub(json), hasMore: raw >= 20 };
       }
       case "eporner": {
         const url =
           "https://www.eporner.com/api/v2/video/search/" +
           `?query=${encodeURIComponent(tag || "")}` +
           `&per_page=30&page=${p}&thumbsize=medium&order=top-weekly`;
-        const items = normalizeEporner(parseJsonText(await fetchText(url)));
-        return { items, hasMore: items.length >= 20 };
+        const json = parseJsonText(await fetchText(url));
+        const raw = json && Array.isArray(json.videos) ? json.videos.length : 0;
+        return { items: normalizeEporner(json), hasMore: raw >= 20 };
       }
       case "javhd": {
         const json = parseJsonText(
           await fetchText("https://javhd.com/en/api/content_block?block=new"),
         );
-        const tpl = json && Array.isArray(json.template) ? json.template : [];
-        const items = [];
-        for (const d of tpl) {
-          if (!d) continue;
-          const th = d.thumbs || {};
-          items.push({
-            id: String(d.id),
-            title: d.title || "",
-            thumb: th["468x264"] || th["940x530"] || "",
-            playUrl: d.video || d.videoMedium || "",
-          });
-        }
-        return { items, hasMore: false };
+        return { items: normalizeJavhd(json), hasMore: false };
       }
       case "xvidvn": {
-        const html = await fetchText(`https://xvideovn.com/?p=${p}`);
-        const items = parseXvidVN(html || "");
-        return { items, hasMore: items.length >= 10 };
+        const html = (await fetchText(`https://xvideovn.com/?p=${p}`)) || "";
+        // ponytail: raw anchor count is a coarse hasMore proxy; refine only if paging misfires.
+        const raw = (html.match(/\/video\.[a-z0-9]+\//gi) || []).length;
+        return { items: parseXvidVN(html), hasMore: raw >= 10 };
       }
       case "viet69": {
-        const html = await fetchText(`https://viet69.be/page/${p}/`);
-        const items = parseViet69(html || "");
-        return { items, hasMore: items.length >= 10 };
+        const html = (await fetchText(`https://viet69.be/page/${p}/`)) || "";
+        // ponytail: raw thumbnail count is a coarse hasMore proxy; refine only if paging misfires.
+        const raw = (html.match(/img\.viedn\.net\/uploads/gi) || []).length;
+        return { items: parseViet69(html), hasMore: raw >= 10 };
       }
       default:
         return { items: [], hasMore: false };
@@ -356,9 +362,10 @@ function register() {
     const [p, j, x] = await Promise.all([pornhub(), javhd(), xvideos()]);
     return { pornhub: p, javhd: j, xvideos: x };
   });
-  ipcMain.handle("adult-browse", (_e, args = {}) =>
-    browse(args.source, { page: args.page, tag: args.tag }),
-  );
+  ipcMain.handle("adult-browse", (_e, args = {}) => {
+    const a = args || {};
+    return browse(a.source, { page: a.page, tag: a.tag });
+  });
 }
 
 module.exports = {
