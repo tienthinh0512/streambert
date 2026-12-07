@@ -97,6 +97,8 @@ export default function DownloadsPage({
   onSelect,
   onUpdateDownload,
   onSettings,
+  queuedDownloads = [],
+  onCancelQueued,
   searchOpen: searchOpenProp = false,
   onSearchClose,
 }) {
@@ -507,6 +509,53 @@ export default function DownloadsPage({
           )}
         </div>
       </div>
+
+      {queuedDownloads.length > 0 && (
+        <div className="dl-page__section">
+          <div className="settings-section-title dl-section-title">
+            {t("downloads.queued")}
+          </div>
+          <div className="dl-page__list">
+            {queuedDownloads.map((dl) => (
+              <div
+                key={dl.id}
+                className="dl-card"
+                style={{ display: "flex", alignItems: "center", gap: 10, padding: 12 }}
+              >
+                <Poster posterPath={dl.posterPath} size={32} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div
+                    style={{
+                      fontSize: 13,
+                      fontWeight: 600,
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {dl.name}
+                  </div>
+                  <div style={{ fontSize: 11, color: "var(--text3)" }}>
+                    {dl.season != null && dl.episode != null
+                      ? `S${dl.season}E${dl.episode} · `
+                      : ""}
+                    {dl.status === "downloading"
+                      ? t("downloads.status.downloading")
+                      : t("downloads.queuedPosition", { position: dl.position })}
+                  </div>
+                </div>
+                <button
+                  className="icon-btn"
+                  title={t("downloads.remove")}
+                  onClick={() => onCancelQueued?.(dl.id)}
+                >
+                  <TrashIcon />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {active.length > 0 && (
         <div className="dl-page__section">

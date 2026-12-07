@@ -34,6 +34,13 @@ import {
 } from "../utils/homeLayout";
 import { collectBackupData, restoreBackupData } from "../utils/backup";
 import { formatBytes } from "../utils/storage";
+import {
+  syncTrakt,
+  syncAniList,
+  startTraktDeviceAuth,
+  pollTraktDeviceToken,
+} from "../utils/cloudSync.mjs";
+import { getSecret, setSecret } from "../utils/cloudSyncClient";
 
 // ── Custom Select ─────────────────────────────────────────────────────────────
 function SettingsSelect({ value, onChange, options, style }) {
@@ -1251,6 +1258,9 @@ function AppearanceSection() {
   const [gamepadEnabled, setGamepadEnabled] = useState(
     () => storage.get(STORAGE_KEYS.GAMEPAD_ENABLED) !== false,
   );
+  const [hoverPreview, setHoverPreview] = useState(
+    () => storage.get(STORAGE_KEYS.HOVER_PREVIEW) !== false,
+  );
   const [accentInPlayer, setAccentInPlayer] = useState(
     () => storage.get(STORAGE_KEYS.ACCENT_IN_PLAYER) !== false,
   );
@@ -1309,6 +1319,7 @@ function AppearanceSection() {
     storage.set(STORAGE_KEYS.REDUCE_ANIMATIONS, noAnim ? 1 : 0);
     storage.set(STORAGE_KEYS.GAMEPAD_ENABLED, gamepadEnabled);
     window.dispatchEvent(new CustomEvent("streambert:gamepad-settings-changed"));
+    storage.set(STORAGE_KEYS.HOVER_PREVIEW, hoverPreview);
     storage.set(STORAGE_KEYS.THEME, theme);
     if (theme === "custom") {
       storage.set(STORAGE_KEYS.CUSTOM_THEME_VARS, customVars);
@@ -1545,7 +1556,7 @@ function AppearanceSection() {
                 outlineOffset: 2,
                 cursor: "pointer",
                 transition: "transform 0.15s",
-                transform: accent === p.id ? "scale(1.15)" : "scale(1)",
+                transform: "none",
                 flexShrink: 0,
               }}
             />
@@ -1659,6 +1670,19 @@ function AppearanceSection() {
             </div>
             <div style={{ fontSize: 12, color: "var(--text3)", marginTop: 2 }}>
               {t("settings.appearance.controllerDesc")}
+            </div>
+          </div>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <Toggle value={hoverPreview} onChange={setHoverPreview} />
+          <div>
+            <div
+              style={{ fontSize: 14, fontWeight: 500, color: "var(--text)" }}
+            >
+              {t("settings.appearance.hoverPreview")}
+            </div>
+            <div style={{ fontSize: 12, color: "var(--text3)", marginTop: 2 }}>
+              {t("settings.appearance.hoverPreviewDesc")}
             </div>
           </div>
         </div>
@@ -1960,44 +1984,6 @@ function TmdbLanguageSection() {
             {t("settings.tmdbLanguage.savedCleared")}
           </span>
         )}
-      </div>
-    </div>
-  );
-}
-
-// ── Hide 18+ content ───────────────────────────────────────────────────────
-function AdultModeSection() {
-  const { t } = useTranslation();
-  const [on, setOn] = useState(() => {
-    const v = storage.get("adultMode");
-    return v === 1 || v === true || v === "1";
-  });
-  const toggle = (v) => {
-    setOn(v);
-    storage.set("adultMode", v ? 1 : 0);
-    try {
-      window.dispatchEvent(
-        new CustomEvent("streambert:adult-mode-changed", { detail: !!v }),
-      );
-    } catch {}
-  };
-  return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 12,
-        marginBottom: 24,
-      }}
-    >
-      <Toggle value={on} onChange={toggle} />
-      <div>
-        <div style={{ fontSize: 14, color: "var(--text)" }}>
-          {t("settings.content.adultTitle")}
-        </div>
-        <div style={{ fontSize: 12, color: "var(--text3)", marginTop: 2 }}>
-          {t("settings.content.adultDesc")}
-        </div>
       </div>
     </div>
   );
@@ -3659,6 +3645,454 @@ function SettingsTopBar({ sectionRefs, contentRef }) {
   );
 }
 
+// ── Cloud sync (Trakt + AniList) ──────────────────────────────────────────────
+function SyncSection() {
+  const { t } = useTranslation();
+  const [traktClientId, setTraktClientId] = useState("");
+  const [traktClientSecret, setTraktClientSecret] = useState("");
+  const [traktToken, setTraktToken] = useState(null);
+  const [traktRefreshToken, setTraktRefreshToken] = useState(null);
+  const [traktExpiresAt, setTraktExpiresAt] = useState(null);
+  const [manualToken, setManualToken] = useState("");
+  const [anilistToken, setAnilistToken] = useState(null);
+  const [anilistInput, setAnilistInput] = useState("");
+  const [device, setDevice] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState(null); // { ok, text }
+  const [last, setLast] = useState(
+    () => storage.get(STORAGE_KEYS.CLOUD_SYNC_LAST) || {},
+  );
+  const [scrobble, setScrobble] = useState(
+    () => storage.get(STORAGE_KEYS.TRAKT_SCROBBLE) === true,
+  );
+  const pollRef = useRef(null);
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      const [cid, csec, tt, rt, exp, at] = await Promise.all([
+        getSecret("traktClientId"),
+        getSecret("traktClientSecret"),
+        getSecret("traktAccessToken"),
+        getSecret("traktRefreshToken"),
+        getSecret("traktExpiresAt"),
+        getSecret("anilistAccessToken"),
+      ]);
+      if (!mounted) return;
+      setTraktClientId(cid || "");
+      setTraktClientSecret(csec || "");
+      setTraktToken(tt || null);
+      setTraktRefreshToken(rt || null);
+      setTraktExpiresAt(exp ? Number(exp) : null);
+      setAnilistToken(at || null);
+    })();
+    return () => {
+      mounted = false;
+      clearInterval(pollRef.current);
+    };
+  }, []);
+
+  const saveLast = (provider, result) => {
+    const next = {
+      ...last,
+      [provider]: { at: Date.now(), ...result },
+    };
+    setLast(next);
+    storage.set(STORAGE_KEYS.CLOUD_SYNC_LAST, next);
+  };
+
+  const startTrakt = async () => {
+    const clientId = traktClientId.trim();
+    const clientSecret = traktClientSecret.trim();
+    if (!clientId || !clientSecret) return;
+    setBusy(true);
+    setStatus(null);
+    try {
+      await setSecret("traktClientId", clientId);
+      await setSecret("traktClientSecret", clientSecret);
+      const info = await startTraktDeviceAuth(clientId, { clientSecret });
+      setDevice(info);
+      clearInterval(pollRef.current);
+      const interval = Math.max(3, Number(info.interval) || 5) * 1000;
+      pollRef.current = setInterval(async () => {
+        try {
+          const r = await pollTraktDeviceToken(clientId, info.device_code, {
+            clientSecret,
+          });
+          if (r?.access_token) {
+            clearInterval(pollRef.current);
+            await setSecret("traktAccessToken", r.access_token);
+            setTraktToken(r.access_token);
+            if (r.refresh_token) {
+              await setSecret("traktRefreshToken", r.refresh_token);
+              setTraktRefreshToken(r.refresh_token);
+            }
+            if (r.expires_in) {
+              const expiresAt = Date.now() + Number(r.expires_in) * 1000;
+              await setSecret("traktExpiresAt", String(expiresAt));
+              setTraktExpiresAt(expiresAt);
+            }
+            setDevice(null);
+            setStatus({ ok: true, text: t("sync.connectedTrakt") });
+          }
+        } catch {}
+      }, interval);
+    } catch (e) {
+      setStatus({ ok: false, text: String(e?.message || e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveManualToken = async () => {
+    const value = manualToken.trim();
+    if (!value) return;
+    await setSecret("traktAccessToken", value);
+    // Manual pasted tokens have no expiry -> skip refresh.
+    await setSecret("traktRefreshToken", "");
+    await setSecret("traktExpiresAt", "");
+    setTraktToken(value);
+    setTraktRefreshToken(null);
+    setTraktExpiresAt(null);
+    setManualToken("");
+    setStatus({ ok: true, text: t("sync.connectedTrakt") });
+  };
+
+  const disconnectTrakt = async () => {
+    clearInterval(pollRef.current);
+    setDevice(null);
+    await setSecret("traktAccessToken", "");
+    await setSecret("traktRefreshToken", "");
+    await setSecret("traktExpiresAt", "");
+    setTraktToken(null);
+    setTraktRefreshToken(null);
+    setTraktExpiresAt(null);
+    const next = { ...last };
+    delete next.trakt;
+    setLast(next);
+    storage.set(STORAGE_KEYS.CLOUD_SYNC_LAST, next);
+    setStatus({ ok: true, text: t("sync.disconnectedTrakt") });
+  };
+
+  const connectAniList = async () => {
+    const value = anilistInput.trim();
+    if (!value) return;
+    await setSecret("anilistAccessToken", value);
+    setAnilistToken(value);
+    setAnilistInput("");
+    setStatus({ ok: true, text: t("sync.connectedAniList") });
+  };
+
+  const disconnectAniList = async () => {
+    await setSecret("anilistAccessToken", "");
+    setAnilistToken(null);
+    const next = { ...last };
+    delete next.anilist;
+    setLast(next);
+    storage.set(STORAGE_KEYS.CLOUD_SYNC_LAST, next);
+    setStatus({ ok: true, text: t("sync.disconnectedAniList") });
+  };
+
+  const syncNow = async (provider) => {
+    setBusy(true);
+    setStatus(null);
+    try {
+      const f =
+        typeof window !== "undefined" && window.fetch
+          ? window.fetch.bind(window)
+          : undefined;
+      const result =
+        provider === "trakt"
+          ? await syncTrakt({
+              token: traktToken,
+              clientId: traktClientId,
+              clientSecret: traktClientSecret,
+              refreshToken: traktRefreshToken,
+              expiresAt: traktExpiresAt,
+              fetch: f,
+              onToken: async (r) => {
+                await setSecret("traktAccessToken", r.access_token);
+                if (r.refresh_token) {
+                  await setSecret("traktRefreshToken", r.refresh_token);
+                  setTraktRefreshToken(r.refresh_token);
+                }
+                if (r.expires_in) {
+                  const expiresAt = Date.now() + Number(r.expires_in) * 1000;
+                  await setSecret("traktExpiresAt", String(expiresAt));
+                  setTraktExpiresAt(expiresAt);
+                }
+                setTraktToken(r.access_token);
+              },
+              onAuthFailed: async () => {
+                await setSecret("traktAccessToken", "");
+                await setSecret("traktRefreshToken", "");
+                await setSecret("traktExpiresAt", "");
+                setTraktToken(null);
+                setTraktRefreshToken(null);
+                setTraktExpiresAt(null);
+              },
+            })
+          : await syncAniList({ token: anilistToken, fetch: f });
+      saveLast(provider, result);
+      try {
+        window.dispatchEvent(new CustomEvent("streambert:cloud-sync-changed"));
+      } catch {}
+      if (provider === "trakt" && result.authFailed) {
+        setStatus({ ok: false, text: t("sync.disconnectedTrakt") });
+      } else {
+        setStatus({
+          ok: (result.errors || []).length === 0,
+          text: t("sync.syncResult", {
+            pulled:
+              (result.pulled?.watchlist || 0) + (result.pulled?.watched || 0),
+            pushed:
+              (result.pushed?.watchlist || 0) +
+              (result.pushed?.history || 0) +
+              (result.pushed?.watched || 0),
+            errors: (result.errors || []).length,
+          }),
+        });
+      }
+    } catch (e) {
+      setStatus({ ok: false, text: String(e?.message || e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const inputStyle = {
+    flex: 1,
+    minWidth: 220,
+    background: "var(--surface2)",
+    border: "1px solid var(--border)",
+    borderRadius: 8,
+    padding: "9px 12px",
+    color: "var(--text)",
+    fontFamily: "var(--font-body)",
+    fontSize: 13,
+  };
+
+  return (
+    <div>
+      <div className="settings-section-title">{t("sync.traktTitle")}</div>
+      <div
+        style={{
+          fontSize: 13,
+          color: "var(--text3)",
+          marginBottom: 14,
+          lineHeight: 1.6,
+        }}
+      >
+        {t("sync.traktDesc")}
+      </div>
+
+      {!traktToken ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <input
+              style={inputStyle}
+              value={traktClientId}
+              onChange={(e) => setTraktClientId(e.target.value)}
+              placeholder={t("sync.clientIdPlaceholder")}
+            />
+            <input
+              style={inputStyle}
+              type="password"
+              value={traktClientSecret}
+              onChange={(e) => setTraktClientSecret(e.target.value)}
+              placeholder={t("sync.clientSecretPlaceholder")}
+            />
+            <button
+              className="btn btn-primary"
+              onClick={startTrakt}
+              disabled={
+                busy || !traktClientId.trim() || !traktClientSecret.trim()
+              }
+            >
+              {t("sync.connectTrakt")}
+            </button>
+          </div>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+            <input
+              style={inputStyle}
+              value={manualToken}
+              onChange={(e) => setManualToken(e.target.value)}
+              placeholder={t("sync.pasteToken")}
+            />
+            <button
+              className="btn btn-secondary"
+              onClick={saveManualToken}
+              disabled={!manualToken.trim()}
+            >
+              {t("sync.saveToken")}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <button
+            className="btn btn-primary"
+            onClick={() => syncNow("trakt")}
+            disabled={busy}
+          >
+            {t("sync.syncNow")}
+          </button>
+          <button className="btn btn-ghost" onClick={disconnectTrakt}>
+            {t("sync.disconnect")}
+          </button>
+        </div>
+      )}
+
+      {device && (
+        <div
+          style={{
+            marginTop: 14,
+            padding: 14,
+            border: "1px solid var(--border)",
+            borderRadius: 10,
+            background: "var(--surface2)",
+            fontSize: 13,
+          }}
+        >
+          <div style={{ marginBottom: 6 }}>{t("sync.deviceCodeHint")}</div>
+          <div
+            style={{
+              fontSize: 26,
+              fontWeight: 700,
+              letterSpacing: 4,
+              marginBottom: 8,
+            }}
+          >
+            {device.user_code}
+          </div>
+          <button
+            className="btn btn-secondary"
+            onClick={() =>
+              window.electron?.openExternal(
+                device.verification_url || "https://trakt.tv/activate",
+              )
+            }
+          >
+            {t("sync.openTrakt")}
+          </button>
+        </div>
+      )}
+
+      <div style={{ height: 24 }} />
+      <Divider />
+
+      <div className="settings-section-title">{t("sync.anilistTitle")}</div>
+      <div
+        style={{
+          fontSize: 13,
+          color: "var(--text3)",
+          marginBottom: 14,
+          lineHeight: 1.6,
+        }}
+      >
+        {t("sync.anilistDesc")}
+      </div>
+
+      {!anilistToken ? (
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <input
+            style={inputStyle}
+            value={anilistInput}
+            onChange={(e) => setAnilistInput(e.target.value)}
+            placeholder={t("sync.pasteToken")}
+          />
+          <button
+            className="btn btn-primary"
+            onClick={connectAniList}
+            disabled={!anilistInput.trim()}
+          >
+            {t("sync.connectAniList")}
+          </button>
+          <button
+            className="btn btn-ghost"
+            onClick={() =>
+              window.electron?.openExternal(
+                "https://anilist.co/settings/developer",
+              )
+            }
+          >
+            {t("sync.createToken")}
+          </button>
+        </div>
+      ) : (
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <button
+            className="btn btn-primary"
+            onClick={() => syncNow("anilist")}
+            disabled={busy}
+          >
+            {t("sync.syncNow")}
+          </button>
+          <button className="btn btn-ghost" onClick={disconnectAniList}>
+            {t("sync.disconnect")}
+          </button>
+        </div>
+      )}
+
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 16,
+          marginTop: 22,
+        }}
+      >
+        <span style={{ fontSize: 14 }}>{t("sync.scrobble")}</span>
+        <Toggle
+          value={scrobble}
+          onChange={(v) => {
+            setScrobble(v);
+            storage.set(STORAGE_KEYS.TRAKT_SCROBBLE, v);
+          }}
+        />
+      </div>
+
+      {(last.trakt || last.anilist) && (
+        <div style={{ marginTop: 14, fontSize: 12, color: "var(--text3)" }}>
+          {last.trakt && (
+            <div>
+              {t("sync.lastTrakt", {
+                time: new Date(last.trakt.at).toLocaleString(),
+                pulled:
+                  (last.trakt.pulled?.watchlist || 0) +
+                  (last.trakt.pulled?.watched || 0),
+                pushed:
+                  (last.trakt.pushed?.watchlist || 0) +
+                  (last.trakt.pushed?.history || 0),
+              })}
+            </div>
+          )}
+          {last.anilist && (
+            <div>
+              {t("sync.lastAniList", {
+                time: new Date(last.anilist.at).toLocaleString(),
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {status && (
+        <div
+          style={{
+            marginTop: 12,
+            fontSize: 13,
+            color: status.ok ? "#4caf50" : "var(--red)",
+          }}
+        >
+          {status.text}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── Main ──────────────────────────────────────────────────────────────────────
 export default function SettingsPage({
   apiKey,
@@ -3683,6 +4117,15 @@ export default function SettingsPage({
   );
   const [autoplayNextLayout, setAutoplayNextLayout] = useState(
     () => storage.get(STORAGE_KEYS.AUTOPLAY_NEXT_LAYOUT) || "right",
+  );
+  const [askProfile, setAskProfile] = useState(
+    () => storage.get(STORAGE_KEYS.ASK_PROFILE_ON_STARTUP) === true,
+  );
+  const [smartDlEnabled, setSmartDlEnabled] = useState(
+    () => storage.get(STORAGE_KEYS.SMART_DOWNLOADS_ENABLED) === true,
+  );
+  const [smartDlDeleteWatched, setSmartDlDeleteWatched] = useState(
+    () => storage.get(STORAGE_KEYS.SMART_DOWNLOADS_DELETE_WATCHED) === true,
   );
   const [saved, setSaved] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
@@ -4041,6 +4484,60 @@ export default function SettingsPage({
           <Divider />
 
           <ContentRegionSection />
+
+          <Divider />
+
+          <div style={{ marginBottom: 40 }}>
+            <div className="settings-section-title">
+              {t("settings.profiles.title")}
+            </div>
+            <div
+              style={{
+                fontSize: 13,
+                color: "var(--text3)",
+                marginBottom: 16,
+                lineHeight: 1.6,
+              }}
+            >
+              {t("settings.profiles.desc")}
+            </div>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 16,
+                marginBottom: 14,
+              }}
+            >
+              <span style={{ fontSize: 14 }}>
+                {t("settings.profiles.askOnStartup")}
+              </span>
+              <Toggle
+                value={askProfile}
+                onChange={(v) => {
+                  setAskProfile(v);
+                  storage.set(STORAGE_KEYS.ASK_PROFILE_ON_STARTUP, v);
+                }}
+              />
+            </div>
+            <button
+              className="btn btn-secondary"
+              onClick={() =>
+                window.dispatchEvent(new CustomEvent("streambert:open-profiles"))
+              }
+            >
+              {t("settings.profiles.manage")}
+            </button>
+          </div>
+
+          <Divider />
+
+          <SectionGroupHeader
+            title={t("settings.groups.sync.title")}
+            subtitle={t("settings.groups.sync.subtitle")}
+          />
+          <SyncSection />
         </div>
 
         {/* ══════════════════════════════════════════════════════════════════ */}
@@ -4051,9 +4548,6 @@ export default function SettingsPage({
             title={t("settings.groups.content.title")}
             subtitle={t("settings.groups.content.subtitle")}
           />
-
-          <AdultModeSection />
-          <Divider />
 
           <div style={{ marginBottom: 40 }}>
             <div className="settings-section-title">
@@ -4435,6 +4929,10 @@ export default function SettingsPage({
                       options={[
                         { value: "left", label: t("settings.playback.left") },
                         { value: "right", label: t("settings.playback.right") },
+                        {
+                          value: "netflix",
+                          label: t("settings.playback.netflix"),
+                        },
                       ]}
                     />
                   </div>
@@ -4633,6 +5131,63 @@ export default function SettingsPage({
                 {t("settings.downloads.noFolder")}
               </div>
             )}
+          </div>
+
+          <Divider />
+
+          <div style={{ marginBottom: 40 }}>
+            <div className="settings-section-title">
+              {t("settings.downloads.smartTitle")}
+            </div>
+            <div
+              style={{
+                fontSize: 13,
+                color: "var(--text3)",
+                marginBottom: 16,
+                lineHeight: 1.6,
+              }}
+            >
+              {t("settings.downloads.smartDesc")}
+            </div>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 16,
+                marginBottom: 12,
+              }}
+            >
+              <span style={{ fontSize: 14 }}>
+                {t("settings.downloads.smartQueueNext")}
+              </span>
+              <Toggle
+                value={smartDlEnabled}
+                onChange={(v) => {
+                  setSmartDlEnabled(v);
+                  storage.set(STORAGE_KEYS.SMART_DOWNLOADS_ENABLED, v);
+                }}
+              />
+            </div>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 16,
+              }}
+            >
+              <span style={{ fontSize: 14 }}>
+                {t("settings.downloads.smartDeleteWatched")}
+              </span>
+              <Toggle
+                value={smartDlDeleteWatched}
+                onChange={(v) => {
+                  setSmartDlDeleteWatched(v);
+                  storage.set(STORAGE_KEYS.SMART_DOWNLOADS_DELETE_WATCHED, v);
+                }}
+              />
+            </div>
           </div>
         </div>
 

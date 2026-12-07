@@ -64,11 +64,36 @@ const SITE_RULES = [
     ),
   },
   {
-    // HHKungFu watch pages: keep only the player wrapper
+    // HHKungFu watch pages: keep the player AND the server/quality switcher
+    // (tiktik/pro/vip4k). The 4K provider can be broken while the 1080 ones
+    // still work, so the viewer must be able to switch instead of being stuck.
     hosts: ["hhkungfu.ee"],
-    css:
-      onlyElementCss("#halim-player-wrapper") +
-      "#halim-player-wrapper iframe{height:100%!important;width:100%!important;}",
+    css: `
+      html, body { overflow: hidden !important; background: #000 !important; }
+      body * { visibility: hidden !important; }
+      #halim-player-wrapper, #halim-player-wrapper *,
+      #halim-ajax-list-server, #halim-ajax-list-server * { visibility: visible !important; }
+      #halim-player-wrapper {
+        position: fixed !important; inset: 0 !important;
+        width: 100vw !important; height: 100vh !important;
+        margin: 0 !important; z-index: 2147483646 !important;
+        background: #000 !important;
+      }
+      #halim-player-wrapper iframe { height: 100% !important; width: 100% !important; }
+      #halim-ajax-list-server {
+        position: fixed !important; left: 0 !important; right: 0 !important;
+        bottom: 0 !important; z-index: 2147483647 !important;
+        background: rgba(0,0,0,0.85) !important;
+        padding: 8px 10px !important;
+        display: flex !important; flex-wrap: wrap !important; gap: 8px !important;
+        visibility: visible !important;
+      }
+    `,
+  },
+  {
+    // JavHDz (javhdz.now/.lol) video pages: keep only the JW player container.
+    hosts: ["javhdz.now", "javhdz.lol"],
+    css: onlyElementCss("#video"),
   },
   {
     // HoaHinh4K episode pages: keep only the player iframe (CloudBeta refuses

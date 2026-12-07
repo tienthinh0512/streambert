@@ -1,3 +1,4 @@
+import { localizeTitles } from "./viTitles";
 const TMDB_BASE = "https://api.themoviedb.org/3";
 const IMG_BASE = "https://image.tmdb.org/t/p";
 
@@ -102,6 +103,16 @@ export const tmdbFetch = async (path, apiKey) => {
 
   if (!res.ok) throw new Error(`TMDB ${res.status}`);
   const data = await res.json();
+  // Items TMDB has no Vietnamese title for come back with the original name:
+  // swap in the Vietnamese catalogue's name (matched by TMDB id) before caching.
+  await localizeTitles(data, {
+    lang: getTmdbLanguage(),
+    fetchBatch:
+      typeof window !== "undefined" && window.electron?.viTitles
+        ? (entries) => window.electron.viTitles(entries)
+        : null,
+    storage: typeof localStorage !== "undefined" ? localStorage : null,
+  });
   _tmdbCache.set(cacheKey, { data, expiresAt: Date.now() + TMDB_CACHE_TTL });
 
   // Evict stale entries to prevent unbounded memory growth
@@ -285,6 +296,7 @@ export const PLAYER_SOURCES = [
   },
   {
     id: "vietsub",
+    cleanUserAgent: true,
     label: "Vietsub",
     tag: null,
     note: "🇻🇳", // Vietnamese subtitles/dubs via phimapi.com (motchill/ophim catalogue)
@@ -296,6 +308,7 @@ export const PLAYER_SOURCES = [
   },
   {
     id: "nguonc",
+    cleanUserAgent: true,
     label: "NguonC",
     tag: null,
     note: "🇻🇳", // Vietnamese catalog (nguonc.com), direct embed player
@@ -307,6 +320,7 @@ export const PLAYER_SOURCES = [
   },
   {
     id: "auraflix",
+    cleanUserAgent: true,
     label: "AuraFlix",
     tag: null,
     note: "High-speed (no login)", // public aggregator + HLS proxy, no account needed
@@ -318,6 +332,7 @@ export const PLAYER_SOURCES = [
   },
   {
     id: "daophim",
+    cleanUserAgent: true,
     label: "DaoPhim",
     tag: null,
     note: "🇻🇳", // Vietnamese catalog (daophim.lat API), auto-picks fastest server
@@ -329,6 +344,7 @@ export const PLAYER_SOURCES = [
   },
   {
     id: "phimbud",
+    cleanUserAgent: true,
     label: "Phimbud",
     tag: null,
     note: "🇻🇳 🔑", // Vietnamese, requires login in Settings -> Phimbud
@@ -356,6 +372,7 @@ export const PLAYER_SOURCES = [
     note: "🇻🇳 4K", // Vietnamese donghua, resolves public player without login/VIP
     supportsProgress: false,
     async: true, // resolved by the main process (search -> series -> embed)
+    cleanUserAgent: true, // load like a browser (matches the public player site)
     donghua: true,
     params: {},
     movieUrl: (_id) => "https://hoathinh4k9.top",
@@ -368,6 +385,7 @@ export const PLAYER_SOURCES = [
     note: "🇻🇳 HD", // Vietnamese donghua, public player page without login/VIP
     supportsProgress: false,
     async: true, // resolved by the main process (search -> series -> watch page)
+    cleanUserAgent: true, // load like a browser (matches the public player site)
     donghua: true,
     params: {},
     movieUrl: (_id) => "https://hhkungfu.ee",

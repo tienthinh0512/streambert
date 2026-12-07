@@ -1,30 +1,76 @@
 // localStorage-based persistence (works in both Vite dev and prod)
 
+import { scopedKey, isKidsActive, KIDS_AGE_LIMIT } from "./profileScope.mjs";
+
 const PREFIX = "streambert_";
+
+// Kids profiles force a PG/TV-PG ceiling and hide the 18+ (adult) entry.
+export { KIDS_AGE_LIMIT };
+
+/** Effective value of a personal key after applying the active profile scope. */
+function readScoped(key) {
+  // Kids mode is enforced at the read points (every surface reads through here).
+  if (isKidsActive()) {
+    if (key === "ageLimit") {
+      const raw = readRaw(scopedKey(key));
+      const n = raw === null || raw === undefined || raw === "" ? null : Number(raw);
+      return n === null || Number.isNaN(n) ? KIDS_AGE_LIMIT : Math.min(n, KIDS_AGE_LIMIT);
+    }
+    if (key === "adultMode") return false;
+  }
+  return readRaw(scopedKey(key));
+}
+
+function readRaw(rawKey) {
+  try {
+    let raw = localStorage.getItem(PREFIX + rawKey);
+    // Legacy AllManga → HiAnime migration (settings saved by older versions)
+    if (!raw && rawKey === "hianimeDubMode") {
+      raw = localStorage.getItem(PREFIX + "allmangaDubMode");
+    }
+    const value = raw ? JSON.parse(raw) : null;
+    if (rawKey === "playerSource" && value === "allmanga") return "hianime";
+    return value;
+  } catch {
+    return null;
+  }
+}
 
 export const storage = {
   get(key) {
     try {
-      let raw = localStorage.getItem(PREFIX + key);
-      // Legacy AllManga → HiAnime migration (settings saved by older versions)
-      if (!raw && key === "hianimeDubMode") {
-        raw = localStorage.getItem(PREFIX + "allmangaDubMode");
-      }
-      const value = raw ? JSON.parse(raw) : null;
-      if (key === "playerSource" && value === "allmanga") return "hianime";
-      return value;
+      return readScoped(key);
     } catch {
       return null;
     }
   },
   set(key, value) {
     try {
-      localStorage.setItem(PREFIX + key, JSON.stringify(value));
+      localStorage.setItem(PREFIX + scopedKey(key), JSON.stringify(value));
     } catch {}
   },
   remove(key) {
     try {
-      localStorage.removeItem(PREFIX + key);
+      localStorage.removeItem(PREFIX + scopedKey(key));
+    } catch {}
+  },
+  // Logical keys currently stored (prefix stripped). Used by profile deletion.
+  keys() {
+    try {
+      return Object.keys(localStorage)
+        .filter((k) => k.startsWith(PREFIX))
+        .map((k) => k.slice(PREFIX.length));
+    } catch {
+      return [];
+    }
+  },
+  // Remove every key whose logical name starts with rawPrefix (profile cleanup).
+  removeByPrefix(rawPrefix) {
+    try {
+      const full = PREFIX + rawPrefix;
+      Object.keys(localStorage)
+        .filter((k) => k.startsWith(full))
+        .forEach((k) => localStorage.removeItem(k));
     } catch {}
   },
   // Remove all streambert_ keys (used by reset)
@@ -106,6 +152,22 @@ export const STORAGE_KEYS = {
   DISCORD_RPC_SHOW_BUTTON: "discordRpcShowButton",
   // Controller / gamepad navigation
   GAMEPAD_ENABLED: "gamepadEnabled",
+  // Netflix-style hover preview on cards (default on)
+  HOVER_PREVIEW: "hoverPreviewEnabled",
+  // Per-series source / subtitle preferences (keyed inside the object by tv id)
+  SERIES_PREFS: "seriesPrefs",
+  // "Remind Me" entries for unreleased titles
+  REMINDERS: "reminders",
+  // Profiles / Kids Mode
+  PROFILES: "profiles",
+  ACTIVE_PROFILE: "activeProfileId",
+  ASK_PROFILE_ON_STARTUP: "askProfileOnStartup",
+  // Smart Downloads
+  SMART_DOWNLOADS_ENABLED: "smartDownloadsEnabled",
+  SMART_DOWNLOADS_DELETE_WATCHED: "smartDownloadsDeleteWatched",
+  // Cloud sync last-run marker (tokens themselves live in secureStorage)
+  CLOUD_SYNC_LAST: "cloudSyncLast",
+  TRAKT_SCROBBLE: "traktScrobble",
 };
 
 export const getApiKey = () => storage.get(STORAGE_KEYS.API_KEY);
@@ -198,6 +260,7 @@ export async function clearAppCaches() {
   localStorage.removeItem("streambert_anilistCache");
   localStorage.removeItem("streambert_episodeGroupCache");
   localStorage.removeItem("streambert_aniskipCache");
+  localStorage.removeItem("streambert_tvskipCache");
   for (const key of Object.keys(localStorage)) {
     if (key.startsWith("dlDur_")) localStorage.removeItem(key);
   }

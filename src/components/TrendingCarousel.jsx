@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef, useCallback, useMemo, memo } from "react";
 import { useTranslation } from "react-i18next";
 import { imgUrl, isAnimeContent } from "../utils/api";
+import { useHoverPreview } from "./HoverPreview";
+import { removeTitleFromContinue } from "../utils/progress";
 import {
   StarIcon,
   ChevronLeftIcon,
@@ -62,19 +64,56 @@ const NetflixCard = memo(function NetflixCard({
       ? Math.min(100, Math.max(2, Math.round(progressPct)))
       : 0;
 
+  const { bind: hoverBind, node: hoverNode } = useHoverPreview({
+    item,
+    restricted,
+    ageRating,
+    onNavigate: () => onSelect(item),
+    onMoreInfo: () => onSelect(item),
+  });
+
+  const [menu, setMenu] = useState(null);
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+    window.addEventListener("click", close);
+    window.addEventListener("contextmenu", close);
+    return () => {
+      window.removeEventListener("click", close);
+      window.removeEventListener("contextmenu", close);
+    };
+  }, [menu]);
+
+  const handleRemoveContinue = (e) => {
+    e?.stopPropagation?.();
+    removeTitleFromContinue(item);
+    setMenu(null);
+  };
+
   return (
+    <>
     <article
       className="nf-card"
       role="listitem"
       tabIndex={0}
       aria-label={title}
       onClick={() => onSelect(item)}
+      onContextMenu={
+        pct > 0
+          ? (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setMenu({ x: e.clientX, y: e.clientY });
+            }
+          : undefined
+      }
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           onSelect(item);
         }
       }}
+      {...hoverBind}
     >
       <div className="nf-card-media">
         {thumb ? (
@@ -117,6 +156,21 @@ const NetflixCard = memo(function NetflixCard({
               style={{ width: `${pct}%` }}
             />
           </div>
+        )}
+
+        {pct > 0 && (
+          <button
+            type="button"
+            className="nf-card-remove-btn"
+            title={t("mediaCard.removeFromContinue")}
+            aria-label={t("mediaCard.removeFromContinue")}
+            onClick={(e) => {
+              e.stopPropagation();
+              handleRemoveContinue(e);
+            }}
+          >
+            ✕
+          </button>
         )}
       </div>
 
@@ -176,6 +230,20 @@ const NetflixCard = memo(function NetflixCard({
         </div>
       </div>
     </article>
+
+    {menu && (
+      <div
+        className="context-menu"
+        style={{ top: menu.y, left: menu.x }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button className="context-menu-item" onClick={handleRemoveContinue}>
+          ✕ {t("mediaCard.removeFromContinue")}
+        </button>
+      </div>
+    )}
+    {hoverNode}
+    </>
   );
 });
 

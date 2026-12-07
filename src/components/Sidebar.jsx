@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { imgUrl } from "../utils/api";
 import { storage } from "../utils/storage";
+import { isKidsActive } from "../utils/profileScope.mjs";
 import { useSeasonalEvent } from "../components/seasonalEvents.jsx";
 import {
   StreambertLogo,
@@ -13,6 +14,7 @@ import {
   QuitIcon,
   BackIcon,
   HelpIcon,
+  ShuffleIcon,
 } from "./Icons";
 
 export default function Sidebar({
@@ -26,6 +28,8 @@ export default function Sidebar({
   canGoBack,
   onBack,
   onShowShortcuts,
+  activeProfile,
+  onOpenProfiles,
 }) {
   const [dragOver, setDragOver] = useState(null);
   const dragItem = useRef(null);
@@ -114,16 +118,19 @@ export default function Sidebar({
           s.t = now;
           if (s.count >= 5) {
             s.count = 0;
-            const cur = storage.get("adultMode");
-            const on = !(cur === 1 || cur === true || cur === "1");
-            storage.set("adultMode", on ? 1 : 0);
-            try {
-              window.dispatchEvent(
-                new CustomEvent("streambert:adult-mode-changed", {
-                  detail: on,
-                }),
-              );
-            } catch {}
+            // Kids profiles keep 18+ off regardless of the logo click.
+            if (!isKidsActive()) {
+              const cur = storage.get("adultMode");
+              const on = !(cur === 1 || cur === true || cur === "1");
+              storage.set("adultMode", on ? 1 : 0);
+              try {
+                window.dispatchEvent(
+                  new CustomEvent("streambert:adult-mode-changed", {
+                    detail: on,
+                  }),
+                );
+              } catch {}
+            }
           }
           onNavigate("home");
         }}
@@ -146,10 +153,42 @@ export default function Sidebar({
         label="Home"
       />
       <SideBtn
+        onClick={() => {
+          try {
+            window.dispatchEvent(new CustomEvent("streambert:play-something"));
+          } catch {}
+        }}
+        icon={<ShuffleIcon />}
+        label="Play Something"
+      />
+      <SideBtn
         active={page === "history"}
         onClick={() => onNavigate("history")}
         icon={<HistoryIcon />}
         label="Library & History"
+      />
+      <SideBtn
+        active={page === "comingSoon"}
+        onClick={() => onNavigate("comingSoon")}
+        icon={
+          <svg
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="3" y="4" width="18" height="18" rx="2" />
+            <line x1="16" y1="2" x2="16" y2="6" />
+            <line x1="8" y1="2" x2="8" y2="6" />
+            <line x1="3" y1="10" x2="21" y2="10" />
+          </svg>
+        }
+        label="Coming Soon"
       />
       <SideBtn
         active={page === "downloads"}
@@ -239,6 +278,56 @@ export default function Sidebar({
       )}
 
       <div className="sidebar-bottom">
+        {onOpenProfiles && (
+          <button
+            className="sidebar-btn"
+            onClick={onOpenProfiles}
+            title={activeProfile ? activeProfile.name : "Profiles"}
+            style={{ position: "relative" }}
+          >
+            <span
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                width: 24,
+                height: 24,
+                borderRadius: 6,
+                background: activeProfile?.color || "var(--surface3)",
+                fontSize: 13,
+                position: "relative",
+              }}
+            >
+              {{
+                default: "👤",
+                fox: "🦊",
+                panda: "🐼",
+                robot: "🤖",
+                ghost: "👻",
+                cat: "🐱",
+                alien: "👽",
+                star: "⭐",
+              }[activeProfile?.avatar] || "👤"}
+              {activeProfile?.isKids && (
+                <span
+                  style={{
+                    position: "absolute",
+                    bottom: -3,
+                    right: -3,
+                    width: 10,
+                    height: 10,
+                    borderRadius: "50%",
+                    background: "#8bc34a",
+                    border: "1px solid var(--bg, #141414)",
+                  }}
+                />
+              )}
+            </span>
+            <span className="tooltip">
+              {activeProfile ? activeProfile.name : "Profiles"}
+            </span>
+          </button>
+        )}
         <SideBtn
           onClick={onShowShortcuts}
           icon={<HelpIcon />}

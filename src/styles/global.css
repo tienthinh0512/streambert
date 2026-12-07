@@ -234,8 +234,6 @@ body,
 
 .saved-thumb:hover {
     border-color: var(--red);
-    transform: scale(1.05);
-    box-shadow: var(--red-glow);
 }
 
 .saved-thumb-tooltip {
@@ -338,7 +336,7 @@ body,
     line-height: 1;
     color: var(--text);
     margin-bottom: 16px;
-    letter-spacing: 1px;
+    letter-spacing: 0.5px;
 }
 
 .hero-meta {
@@ -445,13 +443,13 @@ body,
 
 /* ── Section ───────────────────────────────────────────────────────────── */
 .section {
-    padding: 15px 48px;
+    padding: 16px 48px;
 }
 
 .section-title {
     font-family: var(--font-display);
     font-size: 28px;
-    letter-spacing: 1px;
+    letter-spacing: 0.5px;
     color: var(--text);
     margin-bottom: 14px;
     display: flex;
@@ -614,10 +612,33 @@ body.no-anim *::after {
     background: var(--red);
     color: white;
     font-size: 10px;
-    font-weight: 700;
+    font-weight: 600;
     padding: 2px 6px;
     border-radius: 3px;
     letter-spacing: 0.5px;
+}
+
+.card-rating-badge {
+    position: absolute;
+    bottom: 8px;
+    left: 8px;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    background: color-mix(in srgb, var(--bg) 78%, transparent);
+    border: 1px solid var(--border);
+    color: #ffce54;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 6px;
+    border-radius: 4px;
+    line-height: 1;
+}
+
+.card-rating-badge svg {
+    width: 11px;
+    height: 11px;
 }
 
 .card-progress {
@@ -746,8 +767,8 @@ body.no-anim *::after {
 
 .search-result-type {
     font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 1px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
     text-transform: uppercase;
     padding: 2px 8px;
     border-radius: 3px;
@@ -947,7 +968,7 @@ body.no-anim *::after {
 
 .detail-type {
     font-size: 11px;
-    font-weight: 700;
+    font-weight: 600;
     letter-spacing: 3px;
     text-transform: uppercase;
     color: var(--red);
@@ -959,7 +980,7 @@ body.no-anim *::after {
     font-size: 56px;
     line-height: 1;
     margin-bottom: 16px;
-    letter-spacing: 1px;
+    letter-spacing: 0.5px;
 }
 
 .detail-meta {
@@ -1178,7 +1199,7 @@ body.no-anim *::after {
     justify-content: center;
     gap: 6px;
     font-size: 11px;
-    font-weight: 700;
+    font-weight: 600;
     color: var(--text);
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -1282,8 +1303,8 @@ body.no-anim *::after {
 .episode-num {
     font-size: 10px;
     color: var(--red);
-    font-weight: 700;
-    letter-spacing: 1px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
     text-transform: uppercase;
     margin-bottom: 3px;
 }
@@ -1407,7 +1428,7 @@ body.no-anim *::after {
 .library-title {
     font-family: var(--font-display);
     font-size: 48px;
-    letter-spacing: 1px;
+    letter-spacing: 0.5px;
     margin-bottom: 8px;
 }
 
@@ -1422,7 +1443,7 @@ body.no-anim *::after {
 
 .library-section-title {
     font-size: 13px;
-    font-weight: 700;
+    font-weight: 600;
     letter-spacing: 2px;
     text-transform: uppercase;
     color: var(--text3);
@@ -1568,7 +1589,7 @@ body.no-anim *::after {
 
 .apikey-error-title {
     font-size: 13px;
-    font-weight: 700;
+    font-weight: 600;
     color: #f44336;
     margin-bottom: 4px;
 }
@@ -1753,7 +1774,7 @@ body.no-anim *::after {
     gap: 4px;
     font-size: 11px;
     font-weight: 600;
-    letter-spacing: 1px;
+    letter-spacing: 0.5px;
     text-transform: uppercase;
     padding: 3px 8px;
     border-radius: 3px;
@@ -1796,7 +1817,7 @@ kbd {
     position: absolute;
     top: 12px;
     right: 12px;
-    z-index: 10;
+    z-index: 30;
     background: color-mix(in srgb, var(--bg) 80%, transparent);
     border: 1px solid var(--border);
     color: var(--text);
@@ -1812,8 +1833,8 @@ kbd {
 }
 
 .player-overlay-btn:hover {
-    background: rgba(229, 9, 20, 0.85);
-    border-color: var(--red);
+    background: color-mix(in srgb, var(--text) 18%, transparent);
+    border-color: var(--text3);
 }
 
 .player-overlay-btn svg {
@@ -1832,7 +1853,7 @@ kbd {
 
 .player-downloaded-icon {
     font-size: 15px;
-    font-weight: 700;
+    font-weight: 600;
     color: #4caf50;
     line-height: 1;
 }
@@ -1858,7 +1879,7 @@ kbd {
     border: 1px solid rgba(72, 199, 116, 0.5);
     color: #4caf50;
     font-size: 10px;
-    font-weight: 700;
+    font-weight: 600;
     cursor: pointer;
     transition: background 0.15s;
     flex-shrink: 0;
@@ -1946,7 +1967,7 @@ kbd {
 
 .download-url-label {
     font-size: 11px;
-    font-weight: 700;
+    font-weight: 600;
     letter-spacing: 1.5px;
     text-transform: uppercase;
     color: var(--red);
@@ -2049,7 +2070,7 @@ kbd {
 
 .settings-section-title {
     font-size: 12px;
-    font-weight: 700;
+    font-weight: 600;
     letter-spacing: 2px;
     text-transform: uppercase;
     color: var(--text3);
@@ -2382,7 +2403,7 @@ kbd {
 
 .cast-section-title {
     font-size: 11px;
-    font-weight: 700;
+    font-weight: 600;
     letter-spacing: 1.5px;
     text-transform: uppercase;
     color: var(--red);
@@ -2563,7 +2584,7 @@ kbd {
 
 .close-confirm-title {
     font-size: 20px;
-    font-weight: 700;
+    font-weight: 600;
     color: var(--text);
     text-align: center;
     letter-spacing: -0.3px;
@@ -2632,7 +2653,7 @@ kbd {
     padding: 2px 8px;
     border-radius: 4px;
     font-size: 11px;
-    font-weight: 700;
+    font-weight: 600;
     letter-spacing: 0.5px;
     text-transform: uppercase;
     background: color-mix(in srgb, var(--text) 10%, transparent);
@@ -2699,7 +2720,7 @@ kbd {
     border: 1px solid var(--border);
     color: var(--text);
     font-size: 9px;
-    font-weight: 700;
+    font-weight: 600;
     letter-spacing: 0.5px;
     padding: 3px 7px;
     border-radius: 4px;
@@ -2740,7 +2761,7 @@ kbd {
 
 .age-rating-pill-cert {
     font-size: 13px;
-    font-weight: 800;
+    font-weight: 600;
     letter-spacing: 0.5px;
     text-transform: uppercase;
 }
@@ -2770,7 +2791,7 @@ kbd {
 
 .card-unreleased-label {
     font-size: 12px;
-    font-weight: 700;
+    font-weight: 600;
     color: #ffd700;
     letter-spacing: 0.5px;
     text-transform: uppercase;
@@ -2856,7 +2877,7 @@ kbd {
 .dl-page__title {
     font-family: var(--font-display);
     font-size: 48px;
-    letter-spacing: 1px;
+    letter-spacing: 0.5px;
     margin-bottom: 6px;
 }
 
@@ -3365,7 +3386,7 @@ kbd {
 .source-dropdown__item--active::before {
     content: "✓";
     color: var(--red);
-    font-weight: 700;
+    font-weight: 600;
     font-size: 11px;
     flex-shrink: 0;
 }
@@ -3373,8 +3394,8 @@ kbd {
 .source-dropdown__tag {
     margin-left: auto;
     font-size: 9px;
-    font-weight: 700;
-    letter-spacing: 1px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
     padding: 2px 6px;
     border-radius: 3px;
     background: rgba(139, 92, 246, 0.2);
@@ -3603,7 +3624,7 @@ kbd {
 
 .carousel-unreleased-label {
     font-size: 11px;
-    font-weight: 700;
+    font-weight: 600;
     color: #fff;
     letter-spacing: 0.4px;
     text-align: center;
@@ -3651,7 +3672,7 @@ kbd {
     left: 6px;
     pointer-events: none;
     font-size: 10px;
-    font-weight: 700;
+    font-weight: 600;
     letter-spacing: 0.4px;
     padding: 1px 5px;
     border-radius: 3px;
@@ -3665,7 +3686,7 @@ kbd {
 .carousel-rating-badge {
     display: inline-block;
     font-size: 10px;
-    font-weight: 700;
+    font-weight: 600;
     letter-spacing: 0.4px;
     padding: 1px 5px;
     border-radius: 3px;
@@ -3823,7 +3844,7 @@ kbd {
     display: flex;
     align-items: center;
     gap: 6px;
-    z-index: 10;
+    z-index: 30;
 }
 
 .player-overlay-group .player-overlay-btn {
@@ -3855,7 +3876,7 @@ kbd {
     background: #3dba6f;
     color: #fff;
     font-size: 10px;
-    font-weight: 700;
+    font-weight: 600;
     line-height: 1;
     margin-left: 1px;
     flex-shrink: 0;
@@ -4198,7 +4219,7 @@ html[data-win-titlebar][data-maximized] .main {
 .nf-hero-title {
     font-family: var(--font-body);
     font-size: clamp(38px, 4.4vw, 62px);
-    font-weight: 800;
+    font-weight: 600;
     line-height: 1.05;
     letter-spacing: -0.025em;
     color: #ffffff;
@@ -4233,7 +4254,7 @@ html[data-win-titlebar][data-maximized] .main {
     background: #e50914;
     color: #ffffff;
     font-size: 11px;
-    font-weight: 700;
+    font-weight: 600;
     padding: 2px 6px;
     border-radius: 3px;
     letter-spacing: 0.03em;
@@ -4452,7 +4473,7 @@ html[data-win-titlebar][data-maximized] .main {
 .nf-row-title {
     font-family: var(--font-body);
     font-size: 20px;
-    font-weight: 700;
+    font-weight: 600;
     letter-spacing: -0.015em;
     color: #e5e5e5;
     margin: 0;
@@ -4628,7 +4649,7 @@ html[data-win-titlebar][data-maximized] .main {
     background: rgba(229, 9, 20, 0.9);
     color: #ffffff;
     font-size: 10px;
-    font-weight: 700;
+    font-weight: 600;
     letter-spacing: 0.05em;
 }
 
@@ -4841,7 +4862,7 @@ html[data-win-titlebar][data-maximized] .main {
 .top10-rank-text {
     font-family: var(--font-display);
     font-size: 156px;
-    font-weight: 700;
+    font-weight: 600;
     fill: #141414;
     stroke: rgba(255, 255, 255, 0.48);
     stroke-width: 3.5px;
@@ -5102,6 +5123,28 @@ html[data-win-titlebar][data-maximized] .main {
     border-color: var(--red);
     color: #fff;
 }
+.adult-category-search {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 0 var(--nf-gutter, 48px) 14px;
+}
+.adult-category-search input {
+    flex: 1 1 240px;
+    max-width: 380px;
+    background: var(--surface2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-family: var(--font-body);
+    font-size: 13px;
+}
+.adult-category-search input:focus {
+    outline: none;
+    border-color: var(--red);
+}
 .adult-category-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -5125,9 +5168,36 @@ html[data-win-titlebar][data-maximized] .main {
     border-color: var(--red);
 }
 .adult-category-thumb {
+    position: relative;
     aspect-ratio: 16/9;
     background: var(--surface3);
     overflow: hidden;
+}
+.adult-category-views {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.72);
+    color: #fff;
+    font-size: 11px;
+    line-height: 1.5;
+    pointer-events: none;
+}
+.adult-category-sub {
+    position: absolute;
+    left: 6px;
+    bottom: 6px;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.72);
+    color: #ffce54;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    line-height: 1.5;
+    pointer-events: none;
 }
 .adult-category-thumb img {
     width: 100%;
@@ -5153,4 +5223,285 @@ html[data-win-titlebar][data-maximized] .main {
     color: var(--text2);
     padding: 8px 10px;
     line-height: 1.35;
+}
+
+/* ── "Play Something" hero button ───────────────────────────────────────── */
+.nf-btn-random {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    height: 46px;
+    padding: 0 22px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.55);
+    background: rgba(20, 20, 20, 0.35);
+    color: #ffffff;
+    font-family: var(--font-body);
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    transition:
+        background-color 0.16s ease,
+        transform 0.14s ease;
+}
+
+.nf-btn-random svg {
+    width: 18px;
+    height: 18px;
+}
+
+.nf-btn-random:hover {
+    background: rgba(255, 255, 255, 0.16);
+}
+
+.nf-btn-random:active {
+    transform: scale(0.98);
+}
+
+/* ── Remove-from-Continue X button on cards ─────────────────────────────── */
+.card-remove-btn,
+.nf-card-remove-btn {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    background: rgba(0, 0, 0, 0.7);
+    color: #fff;
+    font-size: 13px;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 6;
+    opacity: 0;
+    transition: opacity 0.15s ease, background 0.15s ease;
+}
+
+.card:hover .card-remove-btn,
+.nf-card:hover .nf-card-remove-btn {
+    opacity: 1;
+}
+
+.card-remove-btn:hover,
+.nf-card-remove-btn:hover {
+    background: #e50914;
+    border-color: #e50914;
+}
+
+/* ── Netflix-style hover preview (portal, unclipped) ────────────────────── */
+.hover-preview {
+    position: fixed;
+    z-index: 100000;
+    -webkit-app-region: no-drag;
+    background: #141414;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 22px 60px rgba(0, 0, 0, 0.75);
+    animation: hoverPreviewIn 0.16s ease both;
+    font-family: var(--font-body);
+}
+
+@keyframes hoverPreviewIn {
+    from {
+        opacity: 0;
+        transform: scale(0.96);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+.hover-preview-media {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: #000;
+}
+
+.hover-preview-frame {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border: 0;
+    display: block;
+}
+
+.hover-preview-placeholder {
+    background: var(--surface3, #222);
+}
+
+.hover-preview-close {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(0, 0, 0, 0.65);
+    color: #fff;
+    font-size: 13px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 3;
+}
+
+.hover-preview-close svg {
+    width: 12px;
+    height: 12px;
+}
+
+.hover-preview-mute {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 3;
+}
+
+.hover-preview-trailer {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}
+
+.hover-preview-trailer.is-playing {
+    opacity: 1;
+}
+
+.hover-preview-body {
+    padding: 12px 14px 14px;
+}
+
+.hover-preview-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.hover-preview-play {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: none;
+    background: #ffffff;
+    color: #141414;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+.hover-preview-play svg {
+    width: 16px;
+    height: 16px;
+    margin-left: 2px;
+}
+
+.hover-preview-icon-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.06);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 16px;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.hover-preview-icon-btn svg {
+    width: 18px;
+    height: 18px;
+}
+
+.hover-preview-icon-btn:hover {
+    background: rgba(255, 255, 255, 0.14);
+    border-color: rgba(255, 255, 255, 0.28);
+}
+
+.hover-preview-spacer {
+    flex: 1;
+}
+
+.hover-preview-score {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #f5c518;
+}
+
+.hover-preview-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: #fff;
+    margin-bottom: 6px;
+}
+
+.hover-preview-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.72);
+    margin-bottom: 4px;
+}
+
+.hover-preview-cert {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1px 6px;
+    border-radius: 3px;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    font-size: 11px;
+}
+
+.hover-preview-cert--restricted {
+    border-color: rgba(229, 9, 20, 0.7);
+    color: #ff6b6b;
+}
+
+.hover-preview-genres {
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.6);
+}
+
+/* Server picker / quality toggle fade in when a multi-server source resolves */
+@keyframes player-overlay-fade-in {
+  from { opacity: 0; transform: translateY(-2px); }
+  to { opacity: 1; transform: none; }
+}
+.player-overlay-fade {
+  animation: player-overlay-fade-in 0.2s ease;
 }

@@ -1,6 +1,9 @@
 import { useState, useEffect, useRef, useCallback, memo } from "react";
 import { useTranslation } from "react-i18next";
 import { imgUrl, isAnimeContent } from "../utils/api";
+import { useHoverPreview } from "./HoverPreview";
+import RemindMeButton from "./RemindMeButton";
+import { removeTitleFromContinue } from "../utils/progress";
 import {
   PlayIcon,
   FilmIcon,
@@ -8,6 +11,7 @@ import {
   WatchedIcon,
   RatingShieldIcon,
   RatingLockIcon,
+  StarIcon,
 } from "./Icons";
 
 const MediaCard = memo(function MediaCard({
@@ -25,6 +29,8 @@ const MediaCard = memo(function MediaCard({
   const year = (item.release_date || item.first_air_date || "").slice(0, 4);
   const isTV = item.media_type === "tv";
   const isAnime = isAnimeContent(item);
+  const rating = Number(item.vote_average) || 0;
+  const votes = Number(item.vote_count) || 0;
 
   // Unreleased detection
   const rawDate = item.release_date || item.first_air_date;
@@ -47,15 +53,25 @@ const MediaCard = memo(function MediaCard({
 
   // For TV series cards without a specific episode, watched marking is disabled
   const canMarkWatched = !isTV || (item.season != null && item.episode != null);
+  // A card is a Continue Watching card when it carries playback progress.
+  const canRemoveFromContinue = progress > 0;
+
+  const { bind: hoverBind, node: hoverNode } = useHoverPreview({
+    item,
+    restricted,
+    ageRating,
+    onNavigate: onClick,
+    onMoreInfo: onClick,
+  });
 
   const openMenu = useCallback(
     (e) => {
-      if (!canMarkWatched) return; // no context menu for whole series
+      if (!canMarkWatched && !canRemoveFromContinue) return; // nothing to offer
       e.preventDefault();
       e.stopPropagation();
       setMenu({ x: e.clientX, y: e.clientY });
     },
-    [canMarkWatched],
+    [canMarkWatched, canRemoveFromContinue],
   );
 
   useEffect(() => {
@@ -79,6 +95,11 @@ const MediaCard = memo(function MediaCard({
     onMarkUnwatched?.(watchedKey);
     setMenu(null);
   };
+  const handleRemoveContinue = (e) => {
+    e?.stopPropagation?.();
+    removeTitleFromContinue(item);
+    setMenu(null);
+  };
 
   return (
     <>
@@ -86,6 +107,7 @@ const MediaCard = memo(function MediaCard({
         className={`card${isWatched ? " ep-watched" : ""}${isUnreleased ? " card--unreleased" : ""}`}
         onClick={onClick}
         onContextMenu={isUnreleased ? undefined : openMenu}
+        {...hoverBind}
       >
         <div className="card-poster">
           {item.poster_path ? (
@@ -100,6 +122,19 @@ const MediaCard = memo(function MediaCard({
               <span style={{ fontSize: 10, color: "var(--text3)" }}>
                 {t("mediaCard.noImage")}
               </span>
+            </div>
+          )}
+          {rating > 0 && (
+            <div
+              className="card-rating-badge"
+              title={`${rating.toFixed(1)}/10${
+                votes
+                  ? ` · ${votes.toLocaleString()} ${t("mediaCard.votes", "lượt đánh giá")}`
+                  : ""
+              }`}
+            >
+              <StarIcon size={11} />
+              {rating.toFixed(1)}
             </div>
           )}
           {ageRating && (
@@ -119,6 +154,7 @@ const MediaCard = memo(function MediaCard({
             {isUnreleased ? (
               <div className="card-unreleased-overlay">
                 <span className="card-unreleased-label">{t("mediaCard.unreleased")}</span>
+                <RemindMeButton item={item} compact style={{ marginTop: 8 }} />
               </div>
             ) : (
               <div className="card-play">
@@ -133,6 +169,20 @@ const MediaCard = memo(function MediaCard({
                 style={{ width: `${Math.min(progress, 100)}%` }}
               />
             </div>
+          )}
+          {!isUnreleased && canRemoveFromContinue && (
+            <button
+              type="button"
+              className="card-remove-btn"
+              title={t("mediaCard.removeFromContinue")}
+              aria-label={t("mediaCard.removeFromContinue")}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleRemoveContinue(e);
+              }}
+            >
+              ✕
+            </button>
           )}
           {!isUnreleased && isWatched && (
             <div className="card-watched-badge">
@@ -170,17 +220,27 @@ const MediaCard = memo(function MediaCard({
           style={{ top: menu.y, left: menu.x }}
           onClick={(e) => e.stopPropagation()}
         >
-          {isWatched ? (
-            <button className="context-menu-item" onClick={handleMarkUnwatched}>
-              {t("mediaCard.markUnwatched")}
-            </button>
-          ) : (
-            <button className="context-menu-item" onClick={handleMarkWatched}>
-              {t("mediaCard.markWatched")}
+          {canMarkWatched &&
+            (isWatched ? (
+              <button className="context-menu-item" onClick={handleMarkUnwatched}>
+                {t("mediaCard.markUnwatched")}
+              </button>
+            ) : (
+              <button className="context-menu-item" onClick={handleMarkWatched}>
+                {t("mediaCard.markWatched")}
+              </button>
+            ))}
+          {canRemoveFromContinue && (
+            <button
+              className="context-menu-item"
+              onClick={handleRemoveContinue}
+            >
+              ✕ {t("mediaCard.removeFromContinue")}
             </button>
           )}
         </div>
       )}
+      {hoverNode}
     </>
   );
 });

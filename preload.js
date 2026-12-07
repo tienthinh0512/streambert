@@ -85,6 +85,8 @@ contextBridge.exposeInMainWorld("electron", {
 
   // anime episode resolver (main-process HTTP, bypasses CORS/bot-check)
   resolveHiAnime: (args) => ipcRenderer.invoke("resolve-hianime", args),
+  resolveBest: (args) => ipcRenderer.invoke("resolve-best", args),
+  viTitles: (list) => ipcRenderer.invoke("vi-titles", list),
   setPlayerVideo: (args) => ipcRenderer.invoke("set-player-video", args),
   // progress of the HiAnime lookup (stage: "search" | "episodes" | "stream");
   // returns an unsubscribe function
@@ -102,6 +104,9 @@ contextBridge.exposeInMainWorld("electron", {
   phimbudHome: () => ipcRenderer.invoke("phimbud-home"),
   adultCatalog: () => ipcRenderer.invoke("adult-catalog"),
   adultBrowse: (args) => ipcRenderer.invoke("adult-browse", args),
+  adultResolve: (args) => ipcRenderer.invoke("adult-resolve", args),
+  adultDetail: (args) => ipcRenderer.invoke("adult-detail", args),
+  probeUrls: (list) => ipcRenderer.invoke("probe-urls", list),
 
   // App version (from package.json via Electron)
   getAppVersion: () => ipcRenderer.invoke("get-app-version"),

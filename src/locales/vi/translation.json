@@ -1,13 +1,30 @@
 {
-  "common": {"category": {
-    "sort": {
-      "default": "Mặc định",
-      "rating": "Đánh giá cao",
-      "year": "Mới nhất",
-      "title": "Tên A-Z"
-    }
-  },
-  
+  "common": {
+    "category": {
+      "sort": {
+        "default": "Mặc định",
+        "rating": "Đánh giá cao",
+        "year": "Mới nhất",
+        "title": "Tên A-Z"
+      },
+      "adultSort": {
+        "hot": "Hot",
+        "new": "Mới",
+        "trending": "Thịnh hành",
+        "views": "Nhiều view"
+      },
+      "adultSearch": {
+        "placeholder": "Tìm trong danh mục 18+",
+        "submit": "Tìm",
+        "clear": "Xoá"
+      },
+      "adultViews": "lượt xem",
+      "filter": {
+        "rating": "Điểm IMDb/sao",
+        "all": "Tất cả",
+        "year": "Năm phát hành"
+      }
+    },
     "close": "Đóng",
     "save": "Lưu",
     "movie": "Phim lẻ",
@@ -202,6 +219,10 @@
       "storage": {
         "title": "Bộ nhớ & Dữ liệu",
         "subtitle": "Xoá bộ nhớ đệm, tiến trình xem, tải xuống, hoặc đặt lại toàn bộ ứng dụng"
+      },
+      "sync": {
+        "title": "Đồng bộ",
+        "subtitle": "Kết nối Trakt và AniList để đồng bộ danh sách"
       }
     },
     "general": {
@@ -210,13 +231,13 @@
       "notSet": "(chưa đặt)",
       "changeToken": "Đổi API Token"
     },
-    "phimbud": {"contentRegion": {
-      "title": "Khu vực nội dung",
-      "description": "Chọn Home hiển thị phim thịnh hành ở Việt Nam hay toàn cầu. Cũng đặt mặc định cho công tắc vùng ở Home.",
-      "vn": "Việt Nam",
-      "global": "Thế giới"
-    },
-    
+    "phimbud": {
+      "contentRegion": {
+        "title": "Khu vực nội dung",
+        "description": "Chọn Home hiển thị phim thịnh hành ở Việt Nam hay toàn cầu. Cũng đặt mặc định cho công tắc vùng ở Home.",
+        "vn": "Việt Nam",
+        "global": "Thế giới"
+      },
       "title": "Phimbud",
       "description": "Đăng nhập bằng tài khoản Phimbud để xem nội dung từ nguồn Phimbud. Thông tin đăng nhập chỉ dùng để lấy phiên và không được lưu mật khẩu.",
       "email": "Email",
@@ -273,7 +294,8 @@
       "introAuto": "Tự động bỏ qua",
       "introAutoDesc": "Tự động tua qua đoạn mở đầu/kết thúc khi tới.",
       "introManual": "Bỏ qua thủ công",
-      "introManualDesc": "Hiện nút \"Bỏ qua intro\" ở cuối trình phát."
+      "introManualDesc": "Hiện nút \"Bỏ qua intro\" ở cuối trình phát.",
+      "netflix": "Kiểu Netflix (Xem credits)"
     },
     "subtitles": {
       "title": "Tải phụ đề",
@@ -317,7 +339,11 @@
       "folderTitle": "Thư mục tải xuống",
       "folderDesc": "Video tải xuống sẽ được lưu ở đây. Đảm bảo thư mục tồn tại và Streambert có quyền ghi.",
       "browse": "Duyệt …",
-      "noFolder": "⚠ Chưa đặt thư mục tải xuống - không thể tải video cho tới khi bạn đặt thư mục."
+      "noFolder": "⚠ Chưa đặt thư mục tải xuống - không thể tải video cho tới khi bạn đặt thư mục.",
+      "smartTitle": "Tải thông minh",
+      "smartDesc": "Tự động xếp tập tiếp theo sau khi xem xong, và tuỳ chọn xoá tập đã xem.",
+      "smartQueueNext": "Tự động xếp tập tiếp theo",
+      "smartDeleteWatched": "Xoá tập đã tải sau khi xem"
     },
     "notifications": {
       "title": "Thông báo máy tính",
@@ -429,7 +455,9 @@
       "reduceAnim": "Giảm hiệu ứng động",
       "reduceAnimDesc": "Tắt chuyển cảnh và hiệu ứng hover trong toàn ứng dụng.",
       "controller": "Hỗ trợ tay cầm",
-      "controllerDesc": "Điều hướng menu bằng D-pad/cần và dùng A/B để chọn và quay lại. Trong trình phát: A phát/tạm dừng, D-pad tua/âm lượng, LB/RB tua ±15s, Y toàn màn hình, B thoát."
+      "controllerDesc": "Điều hướng menu bằng D-pad/cần và dùng A/B để chọn và quay lại. Trong trình phát: A phát/tạm dừng, D-pad tua/âm lượng, LB/RB tua ±15s, Y toàn màn hình, B thoát.",
+      "hoverPreview": "Xem trước khi rê chuột",
+      "hoverPreviewDesc": "Hiện khung xem trước trailer phóng to khi bạn giữ chuột trên một thẻ phim. Chỉ áp dụng cho chuột; tay cầm và bàn phím không bị ảnh hưởng."
     },
     "library": {
       "title": "Thư viện & Quyền riêng tư",
@@ -449,6 +477,12 @@
       "home": "🏠  Trang chủ",
       "history": "🕐  Thư viện / Lịch sử",
       "downloads": "⬇  Tải xuống"
+    },
+    "profiles": {
+      "title": "Hồ sơ",
+      "desc": "Tạo hồ sơ riêng cho từng thành viên, có thể đặt PIN và Chế độ trẻ em.",
+      "askOnStartup": "Hỏi hồ sơ khi khởi động",
+      "manage": "Quản lý hồ sơ"
     }
   },
   "closeConfirm": {
@@ -748,7 +782,9 @@
     "showInFolder": "Hiện trong thư mục",
     "delete": "Xoá",
     "openErrorLog": "Mở nhật ký lỗi",
-    "viewLog": "Xem nhật ký"
+    "viewLog": "Xem nhật ký",
+    "queued": "Đang chờ",
+    "queuedPosition": "Vị trí trong hàng đợi {{position}}"
   },
   "movie": {
     "localPlayerFailed": "Không khởi động được trình phát cục bộ",
@@ -783,6 +819,13 @@
     "popoutReloadHint": "Đóng cửa sổ bật ra sẽ tải lại trình phát ở đây.",
     "closePopoutReturn": "Đóng cửa sổ & quay lại",
     "changeSource": "Đổi nguồn",
+    "sourceAuto": "Tự động (tốt nhất)",
+    "sourceAutoNote": "nét nhất + nhanh nhất",
+    "sourceAutoShort": "Tự động",
+    "pickServer": "Chọn server",
+    "qualityMax": "Nét tối đa",
+    "qualityAuto": "Tự động",
+    "qualityToggle": "Nét tối đa: khóa mức nét nhất và đệm trước. Tự động: thích ứng theo tốc độ mạng",
     "toggleSubDub": "Chuyển phụ đề/lồng tiếng",
     "sub": "PHỤ ĐỀ",
     "dub": "LỒNG TIẾNG",
@@ -830,7 +873,8 @@
     },
     "play": "Phát",
     "watchNow": "Xem ngay",
-    "moreInfo": "Thông tin khác"
+    "moreInfo": "Thông tin khác",
+    "playSomething": "Xem ngẫu nhiên"
   },
   "mediaCard": {
     "noImage": "Không có ảnh",
@@ -840,7 +884,10 @@
     "badgeTV": "TV",
     "badgeHD": "HD",
     "markWatched": "✓ Đánh dấu đã xem",
-    "markUnwatched": "↩ Đánh dấu chưa xem"
+    "markUnwatched": "↩ Đánh dấu chưa xem",
+    "addMyList": "Thêm vào Danh sách của tôi",
+    "removeMyList": "Xoá khỏi Danh sách của tôi",
+    "removeFromContinue": "Xoá khỏi Xem tiếp"
   },
   "trending": {
     "ageRestricted": "Giới hạn độ tuổi",
@@ -992,7 +1039,9 @@
       "seasonEpisode": "Mùa {{season}} · Tập {{episode}}",
       "startingIn": "Bắt đầu sau <num>{{seconds}}</num>s...",
       "playNow": "Phát ngay",
-      "cancel": "Huỷ"
+      "cancel": "Huỷ",
+      "nextEpisode": "Tập tiếp theo",
+      "watchCredits": "Xem credits"
     },
     "player": {
       "seasonEpisodeShort": "Mùa {{season}} · T{{episode}}",
@@ -1018,6 +1067,8 @@
       "skip": "BỎ QUA",
       "intro": "MỞ ĐẦU",
       "outro": "KẾT THÚC",
+      "recap": "TÓM TẮT",
+      "introFallback": "MỞ ĐẦU +85s",
       "introMarker": "Mở đầu",
       "outroMarker": "Kết thúc",
       "percentWatched": "Đã xem {{percent}}%",
@@ -1039,5 +1090,86 @@
       "downloadingClickView": "Đang tải… - nhấn để xem trong Tải xuống",
       "downloadedClickView": "Đã tải - nhấn để xem trong Tải xuống"
     }
+  },
+  "reminders": {
+    "add": "Nhắc tôi",
+    "reminded": "Đã đặt nhắc",
+    "availableToast": "{{count}} mục nhắc đã ra mắt — đã thêm vào danh sách của bạn.",
+    "notifyTitle": "Đã ra mắt",
+    "notifyBody": "{{names}} đã ra mắt."
+  },
+  "comingSoon": {
+    "title": "Sắp ra mắt",
+    "subtitle": "Phim và chương trình sắp ra mắt kèm ngày phát hành.",
+    "error": "Không thể tải danh sách sắp ra mắt.",
+    "empty": "Hiện không có nội dung sắp ra mắt.",
+    "inDays": "còn {{days}} ngày",
+    "today": "Hôm nay",
+    "loadingTrailer": "Đang tải…",
+    "trailer": "Trailer",
+    "details": "Chi tiết"
+  },
+  "batchDownload": {
+    "title": "Tải mùa {{season}}",
+    "selectAll": "Chọn tất cả",
+    "selectNone": "Bỏ chọn",
+    "includeSubtitles": "Kèm phụ đề",
+    "none": "Không có tập nào có thể tải trong mùa này.",
+    "downloaded": "Đã tải",
+    "unreleased": "Chưa phát hành",
+    "selected": "Đã chọn {{count}}",
+    "start": "Bắt đầu tải",
+    "open": "Tải cả mùa",
+    "selectEpisodes": "Chọn tập để tải"
+  },
+  "profiles": {
+    "whosWatching": "Ai đang xem?",
+    "subtitle": "Chọn hồ sơ để tách riêng danh sách của mỗi người.",
+    "wrongPin": "Mã PIN không đúng.",
+    "saveFailed": "Không thể lưu hồ sơ.",
+    "deleteConfirm": "Xoá hồ sơ “{{name}}”? Thao tác này sẽ xoá danh sách và tiến trình của hồ sơ.",
+    "lastProfile": "Không thể xoá hồ sơ cuối cùng.",
+    "deleteFailed": "Không thể xoá hồ sơ.",
+    "enterPin": "Nhập PIN",
+    "editProfile": "Sửa hồ sơ",
+    "addProfile": "Thêm hồ sơ",
+    "kidsBadge": "TRẺ EM",
+    "locked": "Đã khoá",
+    "unlock": "Mở khoá",
+    "name": "Tên",
+    "namePlaceholder": "Tên hồ sơ",
+    "color": "Màu",
+    "avatar": "Ảnh đại diện",
+    "kidsMode": "Chế độ trẻ em (giới hạn PG/TV-PG, ẩn 18+)",
+    "pinOptional": "PIN (tuỳ chọn, 4 chữ số)",
+    "pinPlaceholder": "Để trống nếu không dùng PIN",
+    "removePin": "Gỡ khóa mã PIN",
+    "pinFourDigits": "PIN phải gồm 4 chữ số.",
+    "delete": "Xoá hồ sơ"
+  },
+  "sync": {
+    "traktTitle": "Trakt",
+    "traktDesc": "Đồng bộ danh sách và lịch sử đã xem với Trakt.",
+    "clientIdPlaceholder": "Trakt Client ID",
+    "connectTrakt": "Kết nối Trakt",
+    "pasteToken": "Dán access token",
+    "saveToken": "Lưu token",
+    "syncNow": "Đồng bộ ngay",
+    "disconnect": "Ngắt kết nối",
+    "deviceCodeHint": "Mở trakt.tv/activate và nhập mã này:",
+    "openTrakt": "Mở Trakt",
+    "anilistTitle": "AniList",
+    "anilistDesc": "Nhập danh sách planning/completed từ AniList. Mục cục bộ sẽ không bị xoá.",
+    "connectAniList": "Kết nối AniList",
+    "createToken": "Tạo token",
+    "scrobble": "Tự động gửi mục đã xem lên Trakt",
+    "lastTrakt": "Đồng bộ Trakt lần cuối {{time}} · đã nhận {{pulled}}, đã gửi {{pushed}}",
+    "lastAniList": "Đồng bộ AniList lần cuối {{time}}",
+    "syncResult": "Đã nhận {{pulled}}, đã gửi {{pushed}}, {{errors}} lỗi.",
+    "connectedTrakt": "Đã kết nối Trakt.",
+    "disconnectedTrakt": "Đã ngắt kết nối Trakt.",
+    "connectedAniList": "Đã kết nối AniList.",
+    "disconnectedAniList": "Đã ngắt kết nối AniList.",
+    "clientSecretPlaceholder": "Client Secret của Trakt"
   }
 }

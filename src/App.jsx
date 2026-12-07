@@ -14,6 +14,26 @@ import KeyboardShortcutsModal from "./components/KeyboardShortcutsModal";
 import WindowTitlebar from "./components/WindowTitlebar";
 import { storage, secureStorage, STORAGE_KEYS } from "./utils/storage";
 import { groupBySeries } from "./utils/history";
+import { applyCachedTitles } from "./utils/viTitles";
+import {
+  ensureProfiles,
+  getActiveProfile,
+  listProfiles,
+} from "./utils/profiles.mjs";
+import { dueReminders, markNotified } from "./utils/reminders.mjs";
+import { createDownloadQueue } from "./utils/downloadQueue.mjs";
+import { autoScrobbleWatched } from "./utils/cloudSyncClient";
+
+// Ensure the profile store exists before any personal key is read. The Default
+// profile keeps the legacy unprefixed keys, so nothing migrates.
+try {
+  ensureProfiles();
+} catch {}
+import {
+  itemKey,
+  pickSomething,
+  filterAllowedItems,
+} from "./utils/playSomething.mjs";
 import {
   applyAccentColor,
   applyTheme,
@@ -35,17 +55,22 @@ import SearchModal from "./components/SearchModal";
 import SetupScreen from "./components/SetupScreen";
 import CloseConfirmModal from "./components/CloseConfirmModal";
 import UpdateModal from "./components/UpdateModal";
+import ProfileModal from "./components/ProfileModal";
 import { useGamepadNav } from "./utils/useGamepadNav";
 
 // Lazy-loaded pages: each chunk is only downloaded when the user first visits
 const HomePage = lazy(() => import("./pages/HomePage"));
 const CategoryPage = lazy(() => import("./pages/CategoryPage"));
+import AdultPlayerModal from "./components/AdultPlayerModal";
+import AdultDetailModal from "./components/AdultDetailModal";
+import { WarningIcon, FilmIcon } from "./components/Icons";
 const AdultCategoryPage = lazy(() => import("./pages/AdultCategoryPage"));
 const MoviePage = lazy(() => import("./pages/MoviePage"));
 const TVPage = lazy(() => import("./pages/TVPage"));
 const LibraryPage = lazy(() => import("./pages/LibraryPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const DownloadsPage = lazy(() => import("./pages/DownloadsPage"));
+const ComingSoonPage = lazy(() => import("./pages/ComingSoonPage"));
 import {
   checkForUpdatesWithFallback,
   DEFAULT_UPDATE_SOURCE,
@@ -67,6 +92,18 @@ export default function App() {
   );
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [platform, setPlatform] = useState(null);
+  const [activeProfile, setActiveProfileState] = useState(() => {
+    try {
+      return getActiveProfile();
+    } catch {
+      return null;
+    }
+  });
+  const [showProfiles, setShowProfiles] = useState(false);
+  const [profileGate, setProfileGate] = useState(false);
+  const [profileKey, setProfileKey] = useState(
+    () => activeProfile?.id || "default",
+  );
 
   // Navigation history stack for Ctrl+Z back navigation
   const [navStack, setNavStack] = useState([]);
@@ -74,13 +111,17 @@ export default function App() {
   const navStackRef = useRef([]);
   const forwardStackRef = useRef([]);
 
-  const [saved, setSaved] = useState(() => storage.get("saved") || {});
+  const [saved, setSaved] = useState(() =>
+    applyCachedTitles(storage.get("saved") || {}),
+  );
   // Separate order array for drag-and-drop reordering
   const [savedOrder, setSavedOrder] = useState(
     () => storage.get("savedOrder") || null,
   );
   const [progress, setProgress] = useState(() => storage.get("progress") || {});
-  const [history, setHistory] = useState(() => storage.get("history") || []);
+  const [history, setHistory] = useState(() =>
+    applyCachedTitles(storage.get("history") || []),
+  );
   const [watched, setWatched] = useState(() => storage.get("watched") || {});
   const [toast, setToast] = useState(null);
   const [updateBanner, setUpdateBanner] = useState(null);
@@ -347,6 +388,7 @@ export default function App() {
 
   // ── Downloads state ──────────────────────────────────────────────────────
   const [downloads, setDownloads] = useState([]);
+  const [queuedDownloads, setQueuedDownloads] = useState([]);
   const [highlightDownload, setHighlightDownload] = useState(null);
   const [closeConfirm, setCloseConfirm] = useState(null); // { count }
 
@@ -476,6 +518,19 @@ export default function App() {
         });
       }
 
+      // Resolve any queued-download concurrency slot waiting on this download id.
+      if (
+        update.status === "completed" ||
+        update.status === "error" ||
+        update.status === "interrupted"
+      ) {
+        const resolveWaiter = downloadWaitersRef.current.get(update.id);
+        if (resolveWaiter) {
+          downloadWaitersRef.current.delete(update.id);
+          resolveWaiter();
+        }
+      }
+
       setDownloads((prev) => {
         const idx = prev.findIndex((d) => d.id === update.id);
         if (idx === -1) {
@@ -506,7 +561,49 @@ export default function App() {
   }, []);
 
   const handleDeleteDownload = useCallback((id) => {
+    const resolveWaiter = downloadWaitersRef.current.get(id);
+    if (resolveWaiter) {
+      downloadWaitersRef.current.delete(id);
+      resolveWaiter();
+    }
     setDownloads((prev) => prev.filter((d) => d.id !== id));
+  }, []);
+
+  // ── Batch / smart download queue ──────────────────────────────────────────
+  // The queue caps concurrent downloads; jobs are built by the caller (they
+  // resolve the stream and start the real download when their slot opens).
+  // Waiters hold each concurrency slot open until Electron reports the download
+  // finished, failed, interrupted, or deleted.
+  const downloadWaitersRef = useRef(new Map());
+  const downloadQueueRef = useRef(null);
+  if (!downloadQueueRef.current) {
+    downloadQueueRef.current = createDownloadQueue({
+      maxConcurrent: 2,
+      start: async (job) => {
+        const entry = await job.run();
+        handleDownloadStarted(entry);
+        if (entry?.id && entry.status === "downloading") {
+          await new Promise((resolve) => {
+            downloadWaitersRef.current.set(entry.id, resolve);
+          });
+        }
+        return entry;
+      },
+      onChange: (list) =>
+        setQueuedDownloads(
+          list.filter((x) => x.status === "queued"),
+        ),
+    });
+  }
+  const handleEnqueueDownloads = useCallback((jobs) => {
+    try {
+      downloadQueueRef.current?.enqueue(jobs);
+    } catch {}
+  }, []);
+  const handleCancelQueued = useCallback((id) => {
+    try {
+      downloadQueueRef.current?.cancel(id);
+    } catch {}
   }, []);
 
   // Active download count for sidebar badge
@@ -531,8 +628,8 @@ export default function App() {
       cached.lang === currentLang &&
       Date.now() - cached.ts < CACHE_TTL
     ) {
-      setTrending(cached.movies || []);
-      setTrendingTV(cached.tv || []);
+      setTrending(applyCachedTitles(cached.movies || []));
+      setTrendingTV(applyCachedTitles(cached.tv || []));
       return;
     }
     setLoadingHome(true);
@@ -805,18 +902,6 @@ export default function App() {
         e.preventDefault();
         window.location.reload();
       }
-      // Secret unlock: Ctrl/Cmd+Alt+A toggles the hidden 18+ section.
-      if ((e.metaKey || e.ctrlKey) && e.altKey && (e.key === "a" || e.key === "A")) {
-        e.preventDefault();
-        const cur = storage.get("adultMode");
-        const on = !(cur === 1 || cur === true || cur === "1");
-        storage.set("adultMode", on ? 1 : 0);
-        try {
-          window.dispatchEvent(
-            new CustomEvent("streambert:adult-mode-changed", { detail: on }),
-          );
-        } catch {}
-      }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
@@ -926,8 +1011,13 @@ export default function App() {
           return newOrder;
         });
       }
+      savedRef.current = next;
       setSaved(next);
       storage.set("saved", next);
+      // Let detached surfaces (e.g. the hover preview) refresh their saved state.
+      try {
+        window.dispatchEvent(new CustomEvent("streambert:saved-changed"));
+      } catch {}
     },
     [showToast, getMediaType],
   );
@@ -992,6 +1082,8 @@ export default function App() {
       storage.set("watched", next);
       return next;
     });
+    // Optional automatic Trakt scrobble (opt-in, fail soft).
+    autoScrobbleWatched(key);
   }, []);
 
   const markUnwatched = useCallback((key) => {
@@ -1002,6 +1094,61 @@ export default function App() {
       return next;
     });
   }, []);
+
+  // ── Startup: "Remind Me" due check ────────────────────────────────────────
+  // For reminders whose release date has arrived: add the title to the
+  // watchlist (through the App-owned save path), notify once, then mark them
+  // notified so they never fire twice. Runs once per app start; never throws.
+  useEffect(() => {
+    if (!apiKeyLoaded) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      (async () => {
+        try {
+          const due = dueReminders();
+          if (!due.length || cancelled) return;
+          const added = [];
+          for (const entry of due) {
+            if (cancelled) break;
+            const key = `${entry.media_type}_${entry.id}`;
+            if (!savedRef.current[key]) {
+              toggleSave({
+                id: entry.id,
+                media_type: entry.media_type,
+                title: entry.title,
+                poster_path: entry.poster_path || null,
+                release_date: entry.releaseDate || "",
+              });
+              added.push(entry);
+            }
+          }
+          markNotified(due.map((e) => e.key));
+          try {
+            window.dispatchEvent(new CustomEvent("streambert:reminders-changed"));
+          } catch {}
+          if (added.length > 0) {
+            showToast(
+              i18n.t("reminders.availableToast", { count: added.length }),
+            );
+            if (window.electron?.showNotification) {
+              window.electron.showNotification({
+                title: i18n.t("reminders.notifyTitle"),
+                body: i18n.t("reminders.notifyBody", {
+                  names: added.map((e) => e.title).join(", "),
+                }),
+                silent: false,
+              });
+            }
+          }
+        } catch {}
+      })();
+    }, 1600);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apiKeyLoaded]);
 
   const removeHistory = useCallback((item) => {
     // Grouped rows: remove the whole title (all episodes) at once.
@@ -1082,6 +1229,159 @@ export default function App() {
     [navigate],
   );
 
+  // "Play Something" triggered from the sidebar (any page). Picks an age-safe
+  // random title from Continue Watching / watchlist / trending, never the
+  // title currently open and never the same one twice in a row.
+  const handlePlaySomething = useCallback(() => {
+    const rawLimit = storage.get("ageLimit");
+    const ageLimit =
+      rawLimit === null || rawLimit === undefined || rawLimit === ""
+        ? null
+        : Number(rawLimit);
+    const ratingCountry = storage.get("ratingCountry") || "US";
+    const ratingsCache = storage.get("ratingsCache") || {};
+
+    const pool = [];
+    const seen = new Set();
+    const add = (arr, forcedType) => {
+      for (const it of arr || []) {
+        if (!it || it.id == null) continue;
+        const item = forcedType ? { ...it, media_type: forcedType } : it;
+        const key = itemKey(item);
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        pool.push(item);
+      }
+    };
+    add(inProgress);
+    add(savedList);
+    add(trending, "movie");
+    add(trendingTV, "tv");
+
+    const allowed = filterAllowedItems(pool, {
+      ageLimit,
+      ratingCountry,
+      ratingsCache,
+    });
+    const progressKeys = new Set(inProgress.map(itemKey));
+    const preferred = [];
+    const fallback = [];
+    for (const item of allowed) {
+      const key = itemKey(item);
+      const entry = { item, key };
+      if (progressKeys.has(key)) preferred.push(entry);
+      else fallback.push(entry);
+    }
+
+    const currentKey =
+      (pageRef.current === "movie" || pageRef.current === "tv") &&
+      selectedRef.current
+        ? itemKey(selectedRef.current)
+        : null;
+    let lastKey = null;
+    try {
+      const raw = localStorage.getItem("streambert_playSomethingLast");
+      if (raw) lastKey = JSON.parse(raw) || null;
+    } catch {}
+
+    const picked = pickSomething({ preferred, fallback, lastKey, currentKey });
+    if (!picked) return;
+    try {
+      localStorage.setItem(
+        "streambert_playSomethingLast",
+        JSON.stringify(picked.key),
+      );
+    } catch {}
+    navigate(picked.item.media_type === "tv" ? "tv" : "movie", picked.item);
+  }, [inProgress, savedList, trending, trendingTV, navigate]);
+
+  // ── Profiles / Kids Mode ──────────────────────────────────────────────────
+  const handleProfileChanged = useCallback((profile) => {
+    setActiveProfileState(profile || null);
+    setShowProfiles(false);
+    setProfileGate(false);
+    setProfileKey(profile?.id || "default");
+    // Clear navigation history across profile switches so Back cannot re-enter
+    // another profile's pages (e.g. adultCategory from a Kids profile).
+    setNavStack([]);
+    setForwardStack([]);
+    if (profile?.isKids && pageRef.current === "adultCategory") {
+      setSelected(null);
+      setPage("home");
+    }
+    // Reload every personal collection from the newly scoped storage.
+    try {
+      const nextSaved = storage.get("saved") || {};
+      savedRef.current = nextSaved;
+      setSaved(nextSaved);
+      setSavedOrder(storage.get("savedOrder") || null);
+      setProgress(storage.get("progress") || {});
+      setHistory(storage.get("history") || []);
+      setWatched(storage.get("watched") || {});
+    } catch {}
+    try {
+      window.dispatchEvent(
+        new CustomEvent("streambert:profile-changed", {
+          detail: { id: profile?.id || "default", kids: !!profile?.isKids },
+        }),
+      );
+    } catch {}
+  }, []);
+
+  // Gate startup only when the user turned on "Ask for profile on startup".
+  useEffect(() => {
+    if (!apiKeyLoaded) return;
+    try {
+      if (storage.get(STORAGE_KEYS.ASK_PROFILE_ON_STARTUP) !== true) return;
+      if (listProfiles().length <= 1) return;
+      setProfileGate(true);
+      setShowProfiles(true);
+    } catch {}
+  }, [apiKeyLoaded]);
+
+  useEffect(() => {
+    const openProfiles = () => {
+      setProfileGate(false);
+      setShowProfiles(true);
+    };
+    const onCloudSync = () => {
+      try {
+        setSaved(storage.get("saved") || {});
+        setSavedOrder(storage.get("savedOrder") || null);
+        setWatched(storage.get("watched") || {});
+      } catch {}
+    };
+    window.addEventListener("streambert:open-profiles", openProfiles);
+    window.addEventListener("streambert:cloud-sync-changed", onCloudSync);
+    return () => {
+      window.removeEventListener("streambert:open-profiles", openProfiles);
+      window.removeEventListener("streambert:cloud-sync-changed", onCloudSync);
+    };
+  }, []);
+
+  // Cross-surface events: watchlist toggles from the hover preview, progress
+  // cleared from the Continue Watching X button, and the sidebar random pick.
+  useEffect(() => {
+    const onToggleSave = (e) => {
+      if (e.detail?.item) toggleSave(e.detail.item);
+    };
+    const onProgressChanged = () => {
+      setProgress(storage.get("progress") || {});
+    };
+    const onPlaySomething = () => handlePlaySomething();
+    window.addEventListener("streambert:toggle-save", onToggleSave);
+    window.addEventListener("streambert:progress-changed", onProgressChanged);
+    window.addEventListener("streambert:play-something", onPlaySomething);
+    return () => {
+      window.removeEventListener("streambert:toggle-save", onToggleSave);
+      window.removeEventListener(
+        "streambert:progress-changed",
+        onProgressChanged,
+      );
+      window.removeEventListener("streambert:play-something", onPlaySomething);
+    };
+  }, [toggleSave, handlePlaySomething]);
+
   if (!apiKeyLoaded) return null; // wait for secure storage to resolve
   if (!apiKey && !skipped)
     return <SetupScreen onSave={saveApiKey} onSkip={() => setSkipped(true)} />;
@@ -1103,6 +1403,11 @@ export default function App() {
           canGoBack={navStack.length > 0}
           onBack={navigateBack}
           onShowShortcuts={() => setShowShortcuts(true)}
+          activeProfile={activeProfile}
+          onOpenProfiles={() => {
+            setProfileGate(false);
+            setShowProfiles(true);
+          }}
         />
 
         <div className="main">
@@ -1110,7 +1415,7 @@ export default function App() {
           {/* Suspense boundary: lazy page chunks are fetched on first visit */}
           {apiKeyStatus === "invalid_token" && (
             <div className="api-status-banner api-status-error">
-              <span>⚠ {t("app.apiStatus.invalidToken")}</span>
+              <span><WarningIcon size={14} style={{ verticalAlign: "-2px", marginRight: 4 }} /> {t("app.apiStatus.invalidToken")}</span>
               <button className="api-status-btn" onClick={changeApiKey}>
                 {t("app.apiStatus.updateToken")}
               </button>
@@ -1118,7 +1423,7 @@ export default function App() {
           )}
           {apiKeyStatus === "unreachable" && (
             <div className="api-status-banner api-status-warn">
-              <span>⚠ {t("app.apiStatus.unreachable")}</span>
+              <span><WarningIcon size={14} style={{ verticalAlign: "-2px", marginRight: 4 }} /> {t("app.apiStatus.unreachable")}</span>
               <button
                 className="api-status-btn"
                 onClick={() =>
@@ -1130,6 +1435,7 @@ export default function App() {
             </div>
           )}
           <Suspense
+            key={profileKey}
             fallback={
               <div
                 style={{
@@ -1164,7 +1470,7 @@ export default function App() {
                 }
               />
             )}
-            {page === "adultCategory" && selected && (
+            {page === "adultCategory" && !activeProfile?.isKids && selected && (
               <AdultCategoryPage
                 source={selected.source}
                 title={selected.title}
@@ -1223,6 +1529,8 @@ export default function App() {
                 downloads={downloads}
                 onGoToDownloads={handleGoToDownloads}
                 onEpisodeChange={setWatchingEpisode}
+                onEnqueueDownloads={handleEnqueueDownloads}
+                onDeleteDownload={handleDeleteDownload}
               />
             )}
             {page === "history" && (
@@ -1237,6 +1545,9 @@ export default function App() {
                 onMarkUnwatched={markUnwatched}
                 onRemoveHistory={removeHistory}
               />
+            )}
+            {page === "comingSoon" && (
+              <ComingSoonPage apiKey={apiKey} onSelect={handleSelectResult} />
             )}
             {page === "settings" && (
               <SettingsPage
@@ -1260,6 +1571,8 @@ export default function App() {
                 onSelect={handleSelectResult}
                 searchOpen={dlSearchOpen}
                 onSearchClose={() => setDlSearchOpen(false)}
+                queuedDownloads={queuedDownloads}
+                onCancelQueued={handleCancelQueued}
                 onSettings={(section) =>
                   navigate("settings", { section: section || null })
                 }
@@ -1271,6 +1584,8 @@ export default function App() {
               />
             )}
           </Suspense>
+          <AdultPlayerModal />
+          <AdultDetailModal />
         </div>
 
         {showSearch && (
@@ -1303,7 +1618,7 @@ export default function App() {
             }}
           >
             <span>
-              🎉 {t("app.updateBanner.available", { version: updateBanner.latest })}
+              {t("app.updateBanner.available", { version: updateBanner.latest })}
             </span>
             <button
               onClick={() => setShowUpdateModal(true)}
@@ -1427,7 +1742,7 @@ export default function App() {
                     }}
                   >
                     <span style={{ color: "var(--red)", fontSize: 15 }}>
-                      🎬
+                      <FilmIcon size={15} />
                     </span>
                     {t("app.episodeCheck.available", {
                       count: episodeCheckStatus.entries.length,
@@ -1535,6 +1850,16 @@ export default function App() {
               </div>
             )}
           </div>
+        )}
+        {showProfiles && (
+          <ProfileModal
+            requireGate={profileGate}
+            gateInitial={profileGate}
+            onClose={() => {
+              if (!profileGate) setShowProfiles(false);
+            }}
+            onActiveChange={handleProfileChanged}
+          />
         )}
         {closeConfirm && (
           <CloseConfirmModal

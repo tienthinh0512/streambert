@@ -11,6 +11,7 @@
 // reachable embed is returned to be loaded directly in the player webview.
 
 const { net } = require("electron");
+const { parseMasterPlaylist, topVariant, rankServers } = require("./streamQuality");
 
 const BASE = "https://api.daophim.lat";
 const USER_AGENT =
@@ -104,6 +105,8 @@ async function probe(url, { referer, wantM3u8 = false, timeoutMs = 4500 } = {}) 
     if (wantM3u8) {
       const body = await res.text();
       if (!/#EXTM3U/.test(body.slice(0, 2048))) return { ok: false, ms };
+      const top = topVariant(parseMasterPlaylist(body, url));
+      return { ok: true, ms, height: top?.height || 0, bandwidth: top?.bandwidth || 0 };
     } else {
       try {
         await res.body?.cancel?.();
@@ -160,11 +163,30 @@ async function chooseStream(detail, { isMovie, episodeNumber }) {
       .filter((r) => r.ok)
       .sort((a, b) => a.ms - b.ms);
     if (ok.length) {
+      // One row per server (its fastest referer), sharpest first.
+      const seen = new Set();
+      const list = [];
+      for (const r of ok) {
+        if (seen.has(r.url)) continue;
+        seen.add(r.url);
+        list.push({
+          id: String(r.server || "server") + (list.length ? "-" + list.length : ""),
+          label: String(r.server || "Server " + (list.length + 1)),
+          url: r.url,
+          referer: r.ref,
+          ms: r.ms,
+          height: r.height || 0,
+          bandwidth: r.bandwidth || 0,
+        });
+      }
+      const servers = rankServers(list);
       return {
-        url: ok[0].url,
-        referer: ok[0].ref,
+        url: servers[0].url,
+        referer: servers[0].referer,
         directEmbed: false,
-        sourceName: ok[0].server || "DaoPhim",
+        sourceName: servers[0].label || "DaoPhim",
+        serverId: servers[0].id,
+        servers,
       };
     }
   }
@@ -246,6 +268,8 @@ async function resolve(args = {}, report = () => {}) {
       out.isDirectMp4 = false;
       out.referer = stream.referer;
       out.subtitle = null;
+      out.servers = stream.servers;
+      out.serverId = stream.serverId;
     }
     return out;
   } catch (e) {

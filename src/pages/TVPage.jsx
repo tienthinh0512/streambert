@@ -63,7 +63,17 @@ import {
   CastIcon,
 } from "../components/Icons";
 import DownloadModal from "../components/DownloadModal";
+import BatchDownloadModal from "../components/BatchDownloadModal";
 import TrailerModal from "../components/TrailerModal";
+import RemindMeButton from "../components/RemindMeButton";
+import { buildDownloadJob } from "../utils/downloadJob";
+import {
+  nextEpisodeAfter,
+  shouldQueueNext,
+  shouldDeleteWatched,
+  isSmartDownloadsEnabled,
+  isDeleteWatchedEnabled,
+} from "../utils/smartDownloads.mjs";
 import BlockedStatsModal from "../components/BlockedStatsModal";
 import { useBlockedStats } from "../utils/useBlockedStats";
 import {
@@ -74,7 +84,13 @@ import {
   clearFailoverSource,
 } from "../utils/storage";
 import { useAutoplay } from "../utils/useAutoplay";
+import {
+  getSeriesPrefs,
+  setSeriesSource,
+  setSeriesSubtitle,
+} from "../utils/seriesPrefs.mjs";
 import { fetchAniSkipTimings } from "../utils/aniSkip";
+import { fetchTVSkipTimings } from "../utils/tvSkip";
 import {
   fetchTVRating,
   isRestricted,
@@ -436,6 +452,8 @@ export default function TVPage({
   downloads,
   onGoToDownloads,
   onEpisodeChange,
+  onEnqueueDownloads,
+  onDeleteDownload,
 }) {
   const { t } = useTranslation();
   const [details, setDetails] = useState(null);
@@ -449,20 +467,60 @@ export default function TVPage({
   const [loading, setLoading] = useState(true);
   const [loadingSeason, setLoadingSeason] = useState(false);
   const [showDownload, setShowDownload] = useState(false);
+  const [showBatchDownload, setShowBatchDownload] = useState(false);
   const [trailerKey, setTrailerKey] = useState(null);
   const [showTrailer, setShowTrailer] = useState(false);
   const [showCast, setShowCast] = useState(false);
   const credits = useCredits("tv", item.id, apiKey);
   const [m3u8Url, setM3u8Url] = useState(null);
   const [interceptedSubs, setInterceptedSubs] = useState([]);
-  const [playerSource, setPlayerSource] = useState(
-    () => storage.get("playerSource") || NON_ANIME_DEFAULT_SOURCE,
-  );
+  const [playerSource, setPlayerSource] = useState(() => {
+    try {
+      const pref = getSeriesPrefs(item.id);
+      if (
+        storage.get("sourceAuto") === false &&
+        pref?.sourceId &&
+        PLAYER_SOURCES.some((s) => s.id === pref.sourceId)
+      ) {
+        return pref.sourceId;
+      }
+    } catch {}
+    return storage.get("playerSource") || NON_ANIME_DEFAULT_SOURCE;
+  });
   // Accent colour + subtitle lang come from App-level state (via props),
   // so they are always fresh after Settings save without any extra storage reads.
   const playerAccentColor = playerSettings?.accentColor ?? null;
   const playerSubLang = playerSettings?.subtitleLang ?? null;
+  // Per-series subtitle language override (applied only when the user has no
+  // explicit per-episode choice for this session).
+  const [seriesSubLang, setSeriesSubLang] = useState(() => {
+    try {
+      return getSeriesPrefs(item.id)?.subtitleLang || null;
+    } catch {
+      return null;
+    }
+  });
+  const effectiveSubLang = seriesSubLang || playerSubLang;
   const [showSourceMenu, setShowSourceMenu] = useState(false);
+  // Auto source (same global mode as the movie page): on play, race the
+  // Vietnamese sources and use the best one. A manual pick turns it off. The
+  // winner is never written to the saved playerSource / per-series source.
+  const [autoSource, setAutoSource] = useState(
+    () => storage.get("sourceAuto") !== false,
+  );
+  const [autoPicking, setAutoPicking] = useState(false);
+  const preResolvedRef = useRef(null); // { key, source, res } consumed once
+  const rankedRef = useRef([]); // ranked source ids, best first
+  const triedAutoRef = useRef(new Set());
+  const autoActiveRef = useRef(false);
+  const autoTokenRef = useRef(0); // bumped by series change / manual pick
+  // Multi-server sources (Phimbud, DaoPhim) report every working server.
+  const [serverOptions, setServerOptions] = useState([]);
+  const [serverId, setServerId] = useState(null);
+  const lastPlayerRef = useRef(null);
+  const [qualityMode, setQualityMode] = useState(() =>
+    storage.get("qualityMode") === "auto" ? "auto" : "max",
+  );
   // Derived from playerSource, computed once per render instead of 5-6× inline
   const isAsync = useMemo(() => sourceIsAsync(playerSource), [playerSource]);
   const supportsProgress = useMemo(
@@ -505,12 +563,17 @@ export default function TVPage({
   const pipUrlRef = useRef(null);
   const pipWebContentsIdRef = useRef(null); // cached WebContents ID of the pop-out window
   const [menuPos, setMenuPos] = useState(null);
-  // AniSkip
+  // AniSkip (anime, via AniSkip/MAL)
   const [skipTimings, setSkipTimings] = useState(null); // { intro?, outro? }
-  const [skipPrompt, setSkipPrompt] = useState(null); // "intro" | "outro" | null
+  const [skipPrompt, setSkipPrompt] = useState(null); // "intro" | "recap" | "outro" | null
   const [introSkipMode] = useState(
     () => storage.get(STORAGE_KEYS.INTRO_SKIP_MODE) || "off",
   );
+  // IntroDB (non-anime TV): intro/recap/outro timings + no-data fallback
+  const [tvSkipTimings, setTVSkipTimings] = useState(null);
+  const [tvSkipFetched, setTVSkipFetched] = useState(false);
+  const [showIntroFallback, setShowIntroFallback] = useState(false);
+  const introFallbackDismissedRef = useRef(false);
   const sourceRef = useRef(null);
   const [showSubPreview, setShowSubPreview] = useState(false);
   const [subtitleOptions, setSubtitleOptions] = useState([]);
@@ -721,6 +784,15 @@ export default function TVPage({
     };
   }, [item.id, selectedSeason, apiKey, anilistSeasons]);
 
+  useEffect(() => {
+    preResolvedRef.current = null;
+    rankedRef.current = [];
+    triedAutoRef.current = new Set();
+    autoActiveRef.current = false;
+    autoTokenRef.current++;
+    setAutoPicking(false);
+  }, [item.id, selectedSeason]);
+
   // Reset m3u8 URL, subtitle URL and source menu whenever the series, episode, or source changes
   useEffect(() => {
     setM3u8Url(null);
@@ -731,6 +803,9 @@ export default function TVPage({
     resolvingUrlRef.current = false;
     setResolvingUrl(false);
     setResolveError(null);
+    setServerOptions([]);
+    setServerId(null);
+    lastPlayerRef.current = null;
     setWebviewLoading(true); // instantly blank the player on every source/episode switch
   }, [
     item.id,
@@ -740,11 +815,34 @@ export default function TVPage({
     dubMode,
   ]);
 
+  // Apply the last deliberate subtitle language for this series (playback
+  // language only; the user can still change it freely for the episode).
+  useEffect(() => {
+    try {
+      const prefs = getSeriesPrefs(item.id);
+      if (prefs?.subtitleLang) setSeriesSubLang(prefs.subtitleLang);
+    } catch {}
+  }, [item.id]);
+
   // Fetch AniList metadata + auto-set anime source
   useEffect(() => {
     let mounted = true;
     const saved = storage.get("playerSource");
     const savedSrc = PLAYER_SOURCES.find((s) => s.id === saved);
+    // Prefer the last deliberate per-series source when it is a real source;
+    // the capability auto-switch below still corrects it if incompatible.
+    let baseSource = playerSource;
+    try {
+      const pref = getSeriesPrefs(item.id);
+      if (
+        (storage.get("sourceAuto") === false || isAnime || isDonghua) &&
+        pref?.sourceId &&
+        PLAYER_SOURCES.some((s) => s.id === pref.sourceId)
+      ) {
+        baseSource = pref.sourceId;
+        setPlayerSource(pref.sourceId);
+      }
+    } catch {}
     setAnilistData(null);
     setAnilistSeasons(null);
     if (isAnime) {
@@ -764,29 +862,29 @@ export default function TVPage({
         });
       // Switch to anime source if current source is not an anime source
       // (anime-only tagged sources and anime-capable ones like Vidnest are fine)
-      if (!sourceIsAnimeCapable(playerSource)) {
+      if (!sourceIsAnimeCapable(baseSource)) {
         const next = sourceIsAnimeCapable(saved) ? saved : ANIME_DEFAULT_SOURCE;
-        pageLog.info("source:auto-anime", { from: playerSource, to: next });
+        pageLog.info("source:auto-anime", { from: baseSource, to: next });
         setPlayerSource(next);
       }
     } else if (isDonghua) {
       setAnilistLoading(false);
       // Chinese animation: prefer a Vietnamese donghua source instead of a
       // generic embed that has no stream for it (which just spins).
-      if (!sourceIsDonghuaCapable(playerSource)) {
+      if (!sourceIsDonghuaCapable(baseSource)) {
         const next = sourceIsDonghuaCapable(saved)
           ? saved
           : DONGHUA_DEFAULT_SOURCE;
-        pageLog.info("source:auto-donghua", { from: playerSource, to: next });
+        pageLog.info("source:auto-donghua", { from: baseSource, to: next });
         setPlayerSource(next);
       }
     } else {
       setAnilistLoading(false);
       // Switch back to non-anime source if current source is anime-only
-      const currentSrc = PLAYER_SOURCES.find((s) => s.id === playerSource);
+      const currentSrc = PLAYER_SOURCES.find((s) => s.id === baseSource);
       if (currentSrc?.tag) {
         const next = !savedSrc?.tag ? saved : NON_ANIME_DEFAULT_SOURCE;
-        pageLog.info("source:auto-non-anime", { from: playerSource, to: next });
+        pageLog.info("source:auto-non-anime", { from: baseSource, to: next });
         setPlayerSource(next);
       }
     }
@@ -803,15 +901,33 @@ export default function TVPage({
     }
   }, [playerSource]);
 
+  // Next source to try on failure: the next ranked auto candidate first.
+  const nextSourceFor = useCallback((current) => {
+    if (autoActiveRef.current) {
+      const next = rankedRef.current.find(
+        (id) => id !== current && !triedAutoRef.current.has(id),
+      );
+      if (next) {
+        triedAutoRef.current.add(next);
+        return next;
+      }
+    }
+    return getNextNonAsyncSource(current);
+  }, []);
+
   // Resolve HiAnime episode URL via main-process IPC (scraping, no CORS)
   useEffect(() => {
-    if (!playing || !selectedEp) return;
+    if (!playing || !selectedEp || autoPicking) return;
     const epNum = selectedEp.episode_number;
     const epKey = `tv_${item.id}_s${selectedSeason}_e${epNum}_${dubMode}`;
+    // A result the auto-pick already resolved for this exact episode/source:
+    // use it once instead of resolving (and probing) it again.
+    const pre = preResolvedRef.current;
+    const usePre = !!pre && pre.source === playerSource && pre.key === epKey;
 
     // Auto-failover: if a previous attempt taught us HiAnime doesn't have
     // this episode, skip straight to the cached fallback source.
-    if (isAsync) {
+    if (!usePre && isAsync) {
       const cached = getFailoverSource(epKey);
       if (cached && cached !== playerSource) {
         setM3u8Url(null);
@@ -843,16 +959,19 @@ export default function TVPage({
       episode: epNum,
       dub: dubMode,
     });
-    window.electron
-      .resolveHiAnime({
-        source: playerSource,
-        title,
-        tmdbId: item.id,
-        subtitleId: preferredSubId || undefined,
-        seasonNumber: selectedSeason,
-        episodeNumber: epNum,
-        translationType: dubMode,
-      })
+    if (usePre) preResolvedRef.current = null;
+    (usePre
+      ? Promise.resolve(pre.res)
+      : window.electron.resolveHiAnime({
+          source: playerSource,
+          title,
+          tmdbId: item.id,
+          subtitleId: preferredSubId || undefined,
+          seasonNumber: selectedSeason,
+          episodeNumber: epNum,
+          translationType: dubMode,
+        })
+    )
       .then((res) => {
         if (!mounted) return;
         pageLog.info("resolve:result", {
@@ -866,6 +985,15 @@ export default function TVPage({
           clearFailoverSource(epKey);
           setSubtitleOptions(res.subtitleOptions || []);
           setChosenSubId(res.subtitleId ?? null);
+          setServerOptions(Array.isArray(res.servers) ? res.servers : []);
+          setServerId(res.serverId ?? null);
+          lastPlayerRef.current = {
+            url: res.url,
+            referer: res.referer || "https://hianime.at/",
+            subtitle: res.subtitle || null,
+            subtitleText: res.subtitleText || null,
+            deobfuscate: res.deobfuscate === true,
+          };
           if (res.isDirectMp4 !== undefined) {
             window.electron
               .setPlayerVideo({
@@ -878,6 +1006,7 @@ export default function TVPage({
                 subtitleBg: storage.get(STORAGE_KEYS.SUBTITLE_BG) || "semi",
                 deobfuscate: res.deobfuscate === true,
                 startTime,
+                qualityMode,
               })
               .then((r) => {
                 if (!mounted) return;
@@ -885,6 +1014,10 @@ export default function TVPage({
                 setResolvedPlayerUrl(r.playerUrl);
                 // Also expose raw url so download button can use it
                 setM3u8Url(res.url);
+                // Local player has its own loading UI; drop our overlay now so a
+                // failed ready-poll can't leave it stuck over already-playing
+                // video/audio (e.g. phimbud).
+                setWebviewLoading(false);
               })
               .catch(() => {
                 if (mounted) setResolveError(t("tv.errors.localPlayerFailed"));
@@ -896,7 +1029,7 @@ export default function TVPage({
         } else {
           // HiAnime doesn't have this episode → switch to the next source
           // automatically and remember the choice for next time.
-          const next = getNextNonAsyncSource(playerSource);
+          const next = nextSourceFor(playerSource);
           if (next) {
             pageLog.warn("resolve:failover", { from: playerSource, to: next });
             setFailoverSource(epKey, next);
@@ -925,7 +1058,15 @@ export default function TVPage({
     return () => {
       mounted = false;
     };
-  }, [playing, selectedEp, playerSource, selectedSeason, dubMode, preferredSubId]);
+  }, [
+    playing,
+    selectedEp,
+    playerSource,
+    selectedSeason,
+    dubMode,
+    preferredSubId,
+    autoPicking,
+  ]);
 
   useEffect(() => {
     if (!window.electron) return;
@@ -963,7 +1104,7 @@ export default function TVPage({
           url: d?.url,
         });
         const epKey = `tv_${item.id}_s${selectedSeason}e${selectedEp?.episode_number}_${dubMode}`;
-        const next = getNextNonAsyncSource(playerSource);
+        const next = nextSourceFor(playerSource);
         if (next) {
           setFailoverSource(epKey, next);
           setM3u8Url(null);
@@ -1030,6 +1171,7 @@ export default function TVPage({
   const d = details || item;
   const title = d.name || d.title;
   const year = (d.first_air_date || "").slice(0, 4);
+  const seriesUnreleased = !!d.first_air_date && isUnreleased(d.first_air_date);
   const status = d.status;
 
   // ── Season list: prefer episode-group > AniList > TMDB ──────────────────
@@ -1158,7 +1300,7 @@ export default function TVPage({
       playerEp.episode,
       {},
       playerAccentColor,
-      playerSubLang,
+      effectiveSubLang,
     );
   }, [
     isAnime,
@@ -1172,7 +1314,7 @@ export default function TVPage({
     srcId.id,
     playerEp,
     playerAccentColor,
-    playerSubLang,
+    effectiveSubLang,
   ]);
 
   // ── Memoized current season episodes ──────────────────────────────────────
@@ -1352,6 +1494,113 @@ export default function TVPage({
       ) ?? null)
     : null;
 
+  // ── Smart Downloads: queue next episode / delete just-watched ─────────────
+  const runSmartDownload = useCallback(
+    (watchedKey, { protectKey = null } = {}) => {
+      try {
+        const m = /^tv_(\d+)_s(\d+)e(\d+)$/.exec(watchedKey || "");
+        if (!m) return;
+        const season = Number(m[2]);
+        const ep = Number(m[3]);
+        const tvData = {
+          seasons: [
+            {
+              season_number: selectedSeason,
+              episodes: currentSeasonEpisodes.map((e) => ({
+                episode_number: e.episode_number,
+                air_date: e.air_date,
+              })),
+            },
+            ...(d.seasons || [])
+              .filter((s) => Number(s.season_number) > season)
+              .map((s) => ({
+                season_number: s.season_number,
+                episodes: [
+                  {
+                    episode_number: 1,
+                    air_date: s.air_date || "1970-01-01",
+                  },
+                ],
+              })),
+          ],
+        };
+
+        const watchedDl = (downloads || []).find(
+          (x) =>
+            x.mediaType === "tv" &&
+            String(x.tmdbId) === String(item.id) &&
+            Number(x.season) === season &&
+            Number(x.episode) === ep &&
+            (x.status === "completed" || x.status === "local"),
+        );
+
+        // Smart Downloads only triggers after finishing a downloaded episode,
+        // never when merely streaming online.
+        if (watchedDl && isSmartDownloadsEnabled()) {
+          const next = nextEpisodeAfter({ seasons: tvData.seasons }, season, ep);
+          const already = (downloads || []).some(
+            (x) =>
+              x.mediaType === "tv" &&
+              String(x.tmdbId) === String(item.id) &&
+              Number(x.season) === next?.season &&
+              Number(x.episode) === next?.episode &&
+              ["completed", "downloading", "local"].includes(x.status),
+          );
+          if (shouldQueueNext({ enabled: true, next, alreadyDownloaded: already })) {
+            const titleText = item.name || title;
+            const job = buildDownloadJob({
+              tmdbId: item.id,
+              mediaType: "tv",
+              title: titleText,
+              season: next.season,
+              episode: next.episode,
+              name: `${titleText} S${next.season}E${next.episode}`,
+              posterPath: d.poster_path,
+              source: playerSource,
+              includeSubtitles:
+                storage.get(STORAGE_KEYS.SUBTITLE_ENABLED) !== 0,
+            });
+            onEnqueueDownloads?.([job]);
+          }
+        }
+
+        if (watchedDl && isDeleteWatchedEnabled()) {
+          if (
+            shouldDeleteWatched({
+              enabled: true,
+              download: watchedDl,
+              watchedKey,
+              currentKey: protectKey,
+            })
+          ) {
+            try {
+              window.electron?.deleteDownload?.({
+                id: watchedDl.id,
+                filePath: watchedDl.filePath,
+              });
+            } catch {}
+            onDeleteDownload?.(watchedDl.id);
+          }
+        }
+      } catch {}
+    },
+    [
+      selectedSeason,
+      currentSeasonEpisodes,
+      d.seasons,
+      d.poster_path,
+      item.id,
+      item.name,
+      title,
+      downloads,
+      playerSource,
+      onEnqueueDownloads,
+      onDeleteDownload,
+    ],
+  );
+  const runSmartDownloadRef = useRef(() => {});
+  runSmartDownloadRef.current = runSmartDownload;
+
   // Reset auto-mark guard and autoplay when episode changes
   useEffect(() => {
     autoMarkedRef.current = false;
@@ -1359,6 +1608,10 @@ export default function TVPage({
     seekBackCooldownRef.current = 0;
     durationRef.current = 0;
     localCountdownStartedRef.current = false;
+    introFallbackDismissedRef.current = false;
+    setShowIntroFallback(false);
+    setTVSkipTimings(null);
+    setTVSkipFetched(false);
     resetAutoplayRef.current?.();
   }, [currentProgressKey]);
 
@@ -1490,11 +1743,44 @@ export default function TVPage({
     introSkipMode,
   ]);
 
+  // ── IntroDB: fetch intro/recap/outro timings for non-anime series ─────────
+  useEffect(() => {
+    setTVSkipTimings(null);
+    setTVSkipFetched(false);
+    setShowIntroFallback(false);
+    if (isAnime || introSkipMode === "off") return;
+    const epNum = selectedEp?.episode_number;
+    if (!apiKey || !item.id || epNum == null || selectedSeason == null) return;
+
+    let cancelled = false;
+    fetchTVSkipTimings(item.id, apiKey, selectedSeason, epNum)
+      .then((timings) => {
+        if (!cancelled) {
+          setTVSkipTimings(timings);
+          setTVSkipFetched(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setTVSkipFetched(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    item.id,
+    apiKey,
+    selectedSeason,
+    selectedEp?.episode_number,
+    isAnime,
+    introSkipMode,
+  ]);
+
   // ── AniSkip: auto-skip or show manual prompt ─────────────────
   // ── AniSkip: manual skip handler ─────────────────────────────────────────
   const handleManualSkip = useCallback(async () => {
-    if (!skipPrompt || !skipTimings?.[skipPrompt]) return;
-    const rawEnd = skipTimings[skipPrompt].endTime;
+    const activeTimings = isAnime ? skipTimings : tvSkipTimings;
+    if (!skipPrompt || !activeTimings?.[skipPrompt]) return;
+    const rawEnd = activeTimings[skipPrompt].endTime;
     const endTime = Number(rawEnd);
     if (!Number.isFinite(endTime)) return;
     const wv = webviewRef.current;
@@ -1505,7 +1791,7 @@ export default function TVPage({
       );
     } catch {}
     setSkipPrompt(null);
-  }, [skipPrompt, skipTimings]);
+  }, [skipPrompt, skipTimings, tvSkipTimings, isAnime]);
 
   // Use webview before-input-event so Enter reaches main-ui before the webview
   // handles it (avoids the webview's Space/Enter play-pause intercepting it).
@@ -1527,11 +1813,14 @@ export default function TVPage({
   useEffect(() => {
     const aniSkipActive =
       introSkipMode !== "off" && playing && !!skipTimings && isAsync;
+    const tvSkipActive =
+      !isAnime && introSkipMode !== "off" && playing && !!tvSkipTimings;
+    const skipFastTick = aniSkipActive || tvSkipActive;
 
-    if (!aniSkipActive) setSkipPrompt(null);
+    if (!skipFastTick) setSkipPrompt(null);
     if (!playing || !currentProgressKey) return;
 
-    const TICK = aniSkipActive ? 1000 : 5000;
+    const TICK = skipFastTick ? 1000 : 5000;
     let tickCount = 0;
     let interval = null;
 
@@ -1604,9 +1893,53 @@ export default function TVPage({
             }
           }
 
+          // ── IntroDB (non-anime TV) skip logic ───────────────────────────
+          if (tvSkipActive && result?.currentTime != null) {
+            const ct = result.currentTime;
+            const segments = tvSkipTimings;
+            const inSeg = (s) =>
+              segments?.[s] &&
+              ct >= segments[s].startTime &&
+              ct < segments[s].endTime - 1;
+            const activeSegment = inSeg("intro")
+              ? "intro"
+              : inSeg("recap")
+                ? "recap"
+                : inSeg("outro")
+                  ? "outro"
+                  : null;
+            if (!activeSegment) {
+              setSkipPrompt(null);
+            } else if (introSkipMode === "auto") {
+              setSkipPrompt(null);
+              const endTime = Number(segments[activeSegment].endTime);
+              if (Number.isFinite(endTime)) {
+                try {
+                  await wv.executeJavaScript(
+                    `(() => { const v = document.querySelector('video'); if (v) v.currentTime = ${endTime}; })()`,
+                  );
+                } catch {}
+              }
+            } else {
+              setSkipPrompt(activeSegment);
+            }
+          }
+
+          // ── IntroDB fallback: no data for this episode ──────────────────
+          // Show a one-tap "+85s" skip intro button during the first minutes.
+          if (!isAnime && tvSkipFetched && !tvSkipTimings && result?.currentTime != null) {
+            const ct = result.currentTime;
+            const shouldShow =
+              introSkipMode !== "off" &&
+              !introFallbackDismissedRef.current &&
+              ct >= 3 &&
+              ct <= 300;
+            setShowIntroFallback((prev) => (prev === shouldShow ? prev : shouldShow));
+          }
+
           // ── Progress logic: every 5s regardless of tick rate ────────────
           tickCount++;
-          if (aniSkipActive && tickCount % 5 !== 0) return;
+          if (skipFastTick && tickCount % 5 !== 0) return;
 
           if (result && result.duration > 0) {
             durationRef.current = result.duration;
@@ -1661,6 +1994,7 @@ export default function TVPage({
             ) {
               autoMarkedRef.current = true;
               onMarkWatchedRef.current?.(currentProgressKey);
+              runSmartDownloadRef.current?.(currentProgressKey);
             }
 
             // Autoplay trigger
@@ -1685,6 +2019,9 @@ export default function TVPage({
   }, [
     playing,
     skipTimings,
+    tvSkipTimings,
+    tvSkipFetched,
+    isAnime,
     playerSource,
     introSkipMode,
     currentProgressKey,
@@ -1791,8 +2128,143 @@ export default function TVPage({
     // playerSource: the webview is remounted when the UA mode changes
   }, [playing, gamepadEnabled, playerSource]);
 
+  const autoEligible = autoSource && !isAnime && !isDonghua;
+
+  // Race the sources for this episode and switch to the winner. The winning
+  // source is remembered per series+season (6 h), so later episodes resolve
+  // just that source instead of racing again.
+  const runAutoPick = useCallback(
+    async (ep) => {
+      if (!window.electron?.resolveBest || !ep) return false;
+      const token = ++autoTokenRef.current;
+      setAutoPicking(true);
+      setM3u8Url(null);
+      setInterceptedSubs([]);
+      resolvedPlayerUrlRef.current = null;
+      setResolvedPlayerUrl(null);
+      resolvingUrlRef.current = false;
+      setResolvingUrl(false);
+      setResolveError(null);
+      setWebviewLoading(true);
+      const cacheKey = `tv_${item.id}_s${selectedSeason}`;
+      const cache = storage.get("autoSourceCacheV2") || {};
+      const hit = cache[cacheKey];
+      const prefer =
+        hit && Date.now() - hit.ts < 6 * 3600 * 1000 ? hit.source : undefined;
+      let out = null;
+      try {
+        out = await window.electron.resolveBest({
+          title,
+          tmdbId: item.id,
+          isMovie: false,
+          seasonNumber: selectedSeason,
+          episodeNumber: ep.episode_number,
+          prefer,
+        });
+      } catch (e) {
+        pageLog.warn("auto:failed", { error: String(e?.message || e) });
+      }
+      // The viewer switched series/season or picked a source meanwhile.
+      if (token !== autoTokenRef.current) return true;
+      if (out?.ok) {
+        pageLog.info("auto:pick", {
+          source: out.source,
+          cached: !!out.cached,
+          ranked: out.ranked,
+        });
+        preResolvedRef.current = {
+          key: `tv_${item.id}_s${selectedSeason}_e${ep.episode_number}_${dubMode}`,
+          source: out.source,
+          res: out.res,
+        };
+        rankedRef.current = (out.ranked || []).map((r) => r.source);
+        triedAutoRef.current = new Set([out.source]);
+        autoActiveRef.current = true;
+        // Remember only the winning source id (stream URLs carry nonces); an
+        // incomplete race must not pin its winner.
+        if (!out.capped) {
+          const entries = Object.entries(cache);
+          if (entries.length > 100) {
+            entries.sort((a, b) => (a[1]?.ts || 0) - (b[1]?.ts || 0));
+            delete cache[entries[0][0]];
+          }
+          cache[cacheKey] = { source: out.source, ts: Date.now() };
+          storage.set("autoSourceCacheV2", cache);
+        }
+        setPlayerSource(out.source);
+      } else {
+        autoActiveRef.current = false;
+        pageLog.warn("auto:no-winner", { error: out?.error });
+      }
+      setAutoPicking(false);
+      return !!out?.ok;
+    },
+    [item.id, title, selectedSeason, dubMode],
+  );
+
+  // Re-point the local player at another server (or quality mode) without a
+  // re-resolve: keep subtitles/deobfuscation, resume from the current position.
+  const reloadLocalPlayer = useCallback(async ({ url, referer, mode }) => {
+    const wv = webviewRef.current;
+    const last = lastPlayerRef.current;
+    if (!wv || !last || !window.electron?.setPlayerVideo) return;
+    let tPos = 0;
+    try {
+      tPos = await wv.executeJavaScript(
+        "(() => { const v = document.querySelector('video'); return v ? v.currentTime : 0; })()",
+      );
+    } catch {}
+    try {
+      await window.electron.setPlayerVideo({
+        url,
+        referer,
+        subtitle: last.subtitle,
+        subtitleText: last.subtitleText,
+        subtitleFontSize:
+          storage.get(STORAGE_KEYS.SUBTITLE_FONT_SIZE) || "medium",
+        subtitleBg: storage.get(STORAGE_KEYS.SUBTITLE_BG) || "semi",
+        deobfuscate: last.deobfuscate,
+        startTime: Math.max(0, Math.floor(Number(tPos) || 0)),
+        qualityMode: mode,
+      });
+      setM3u8Url(url);
+      wv.reload();
+    } catch (e) {
+      pageLog.warn("player:reload-failed", { error: String(e?.message || e) });
+    }
+  }, []);
+
+  const pickServer = useCallback(
+    (id) => {
+      const opt = serverOptions.find((o) => String(o.id) === String(id));
+      if (!opt || String(opt.id) === String(serverId)) return;
+      setServerId(opt.id);
+      if (lastPlayerRef.current) {
+        lastPlayerRef.current = {
+          ...lastPlayerRef.current,
+          url: opt.url,
+          referer: opt.referer,
+        };
+      }
+      reloadLocalPlayer({ url: opt.url, referer: opt.referer, mode: qualityMode });
+    },
+    [serverOptions, serverId, qualityMode, reloadLocalPlayer],
+  );
+
+  const toggleQuality = useCallback(() => {
+    const next = qualityMode === "max" ? "auto" : "max";
+    setQualityMode(next);
+    storage.set("qualityMode", next);
+    const cur =
+      serverOptions.find((o) => String(o.id) === String(serverId)) ||
+      lastPlayerRef.current;
+    if (cur?.url) {
+      reloadLocalPlayer({ url: cur.url, referer: cur.referer, mode: next });
+    }
+  }, [qualityMode, serverOptions, serverId, reloadLocalPlayer]);
+
   const playEpisode = useCallback(
-    (ep) => {
+    async (ep) => {
       setM3u8Url(null);
       setInterceptedSubs([]);
       resolvedPlayerUrlRef.current = null;
@@ -1811,8 +2283,9 @@ export default function TVPage({
         _adult: item?._adult === true,
       });
       // d and selectedSeason are stable within a season view; onHistory is useCallback in App
+      if (autoEligible) await runAutoPick(ep);
     },
-    [d, selectedSeason, onHistory, item],
+    [d, selectedSeason, onHistory, item, autoEligible, runAutoPick],
   );
 
   const nextEp = useMemo(() => {
@@ -1850,6 +2323,8 @@ export default function TVPage({
 
   const autoplayNextLayout =
     storage.get(STORAGE_KEYS.AUTOPLAY_NEXT_LAYOUT) || "right";
+  const autoplayTotal =
+    Number(storage.get(STORAGE_KEYS.AUTOPLAY_NEXT_DURATION)) || 5;
 
   const handleSetDownloaderFolder = useCallback((folder) => {
     setDownloaderFolder(folder);
@@ -1996,6 +2471,16 @@ export default function TVPage({
                 )}
                 <p className="detail-overview">{displayOverview}</p>
                 <div className="detail-actions">
+                  {seriesUnreleased && (
+                    <RemindMeButton
+                      item={{
+                        id: item.id,
+                        media_type: "tv",
+                        title,
+                        first_air_date: d.first_air_date,
+                      }}
+                    />
+                  )}
                   {trailerKey &&
                     (restricted ? (
                       <button
@@ -2088,7 +2573,7 @@ export default function TVPage({
                       borderRadius: "inherit",
                     }}
                   >
-                    {sourceIsAsync(playerSource) ? (
+                    {sourceIsAsync(playerSource) || autoPicking ? (
                       <HiAnimeLoader
                         what="episode"
                         playerStarting={!resolvingUrl && !!resolvedPlayerUrl}
@@ -2207,7 +2692,123 @@ export default function TVPage({
                     </button>
                   </div>
                 )}
-                {autoplayCountdown !== null && (
+                {autoplayCountdown !== null &&
+                  autoplayNextLayout === "netflix" && (
+                    <div
+                      style={{
+                        position: "absolute",
+                        right: 20,
+                        bottom: 20,
+                        zIndex: 31,
+                        width: 320,
+                        maxWidth: "calc(100% - 40px)",
+                        background: "rgba(10,10,10,0.92)",
+                        border: "1px solid rgba(255,255,255,0.14)",
+                        borderRadius: 12,
+                        boxShadow: "0 12px 40px rgba(0,0,0,0.6)",
+                        overflow: "hidden",
+                        animation: "slideUp 0.3s ease",
+                        backdropFilter: "blur(8px)",
+                      }}
+                    >
+                      {nextEp?.still_path && (
+                        <div
+                          style={{
+                            width: "100%",
+                            aspectRatio: "16/9",
+                            overflow: "hidden",
+                            background: "#000",
+                          }}
+                        >
+                          <img
+                            src={imgUrl(nextEp.still_path, "w300")}
+                            alt={nextEp?.name || ""}
+                            style={{
+                              width: "100%",
+                              height: "100%",
+                              objectFit: "cover",
+                            }}
+                          />
+                        </div>
+                      )}
+                      <div style={{ padding: 12 }}>
+                        <div
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 700,
+                            letterSpacing: 1,
+                            textTransform: "uppercase",
+                            color: "var(--red)",
+                            marginBottom: 4,
+                          }}
+                        >
+                          {t("tv.autoplay.upNext")}
+                        </div>
+                        <div
+                          style={{
+                            fontSize: 14,
+                            fontWeight: 700,
+                            color: "#fff",
+                            lineHeight: 1.3,
+                            marginBottom: 4,
+                          }}
+                        >
+                          {t("tv.autoplay.seasonEpisode", {
+                            season: selectedSeason,
+                            episode: nextEp?.episode_number,
+                          })}
+                          {nextEp?.name ? ` · ${nextEp.name}` : ""}
+                        </div>
+                        <div
+                          style={{
+                            height: 4,
+                            borderRadius: 2,
+                            background: "rgba(255,255,255,0.18)",
+                            overflow: "hidden",
+                            margin: "8px 0 12px",
+                          }}
+                        >
+                          <div
+                            style={{
+                              height: "100%",
+                              width: `${Math.max(0, Math.min(100, (autoplayCountdown / Math.max(1, autoplayTotal)) * 100))}%`,
+                              background: "var(--red)",
+                              transition: "width 1s linear",
+                            }}
+                          />
+                        </div>
+                        <div style={{ display: "flex", gap: 8 }}>
+                          <button
+                            className="btn btn-primary"
+                            style={{
+                              flex: 1,
+                              padding: "8px 10px",
+                              fontSize: 13,
+                              background: "var(--red)",
+                              borderColor: "var(--red)",
+                            }}
+                            onClick={playNow}
+                          >
+                            {t("tv.autoplay.nextEpisode")}
+                          </button>
+                          <button
+                            className="btn btn-ghost"
+                            style={{
+                              flex: 1,
+                              padding: "8px 10px",
+                              fontSize: 13,
+                              background: "rgba(255,255,255,0.08)",
+                            }}
+                            onClick={cancelAutoplay}
+                          >
+                            {t("tv.autoplay.watchCredits")}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                {autoplayCountdown !== null &&
+                  autoplayNextLayout !== "netflix" && (
                   <div
                     style={{
                       position: "absolute",
@@ -2451,6 +3052,16 @@ export default function TVPage({
                       setResolvingUrl(false);
                       setResolveError(null);
                       setPreferredSubId(v);
+                      try {
+                        const opt = subtitleOptions.find(
+                          (o) => Number(o.id) === v,
+                        );
+                        if (opt?.language) setSeriesSubLang(opt.language);
+                        setSeriesSubtitle(item.id, {
+                          lang: opt?.language,
+                          enabled: v != null,
+                        });
+                      } catch {}
                     }}
                     title={t("tv.player.subtitleSource")}
                     style={{
@@ -2471,6 +3082,44 @@ export default function TVPage({
                   </select>
                 )}
                 
+                  {isAsync && serverOptions.length > 1 && (
+                    <select
+                      className="player-overlay-fade"
+                      value={serverId ?? ""}
+                      onChange={(e) => pickServer(e.target.value)}
+                      title={t("movie.pickServer")}
+                      style={{
+                        background: "var(--surface2)",
+                        color: "var(--text)",
+                        border: "1px solid var(--border)",
+                        borderRadius: "var(--radius)",
+                        padding: "6px 8px",
+                        fontSize: 12,
+                        cursor: "pointer",
+                      }}
+                    >
+                      {serverOptions.map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {`${o.label}${o.height ? " · " + o.height + "p" : ""}${o.bitrate ? " · " + o.bitrate + " Mbps" : ""}${o.mbps ? " · ↓" + o.mbps + " Mb/s" : ""}`}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {isAsync && m3u8Url && (
+                    <button
+                      className="player-overlay-btn player-overlay-fade"
+                      onClick={toggleQuality}
+                      title={t("movie.qualityToggle")}
+                      aria-pressed={qualityMode === "max"}
+                      style={
+                        qualityMode === "max" ? { color: "var(--red)" } : undefined
+                      }
+                    >
+                      {qualityMode === "max"
+                        ? t("movie.qualityMax")
+                        : t("movie.qualityAuto")}
+                    </button>
+                  )}
                   <button
                     className="player-overlay-btn"
                     onClick={() => setShowSubPreview((v) => !v)}
@@ -2494,6 +3143,7 @@ export default function TVPage({
                     <SourceIcon />
                     {PLAYER_SOURCES.find((s) => s.id === playerSource)?.label ??
                       t("tv.player.source")}
+                    {autoEligible ? ` · ${t("movie.sourceAutoShort")}` : ""}
                   </button>
                   {/* Sub/Dub toggle: HiAnime, and anime-capable sources (Vidnest) on anime titles */}
                   {((isAsync && sourceIsAnimeCapable(playerSource)) ||
@@ -2568,19 +3218,52 @@ export default function TVPage({
                     style={{ top: menuPos.top, left: menuPos.left }}
                     onClick={(e) => e.stopPropagation()}
                   >
+                    {!isAnime && !isDonghua && (
+                      <button
+                        className={
+                          "source-dropdown__item" +
+                          (autoSource ? " source-dropdown__item--active" : "")
+                        }
+                        onClick={() => {
+                          setShowSourceMenu(false);
+                          if (autoSource) return;
+                          setAutoSource(true);
+                          storage.set("sourceAuto", true);
+                          if (playing && selectedEp) runAutoPick(selectedEp);
+                        }}
+                      >
+                        <span>{t("movie.sourceAuto")}</span>
+                        <span className="source-dropdown__note">
+                          {t("movie.sourceAutoNote")}
+                        </span>
+                      </button>
+                    )}
                     {PLAYER_SOURCES.filter((src) => !src.movieOnly).map(
                       (src) => (
                         <button
                           key={src.id}
                           className={
                             "source-dropdown__item" +
-                            (playerSource === src.id
+                            (!autoEligible && playerSource === src.id
                               ? " source-dropdown__item--active"
                               : "")
                           }
                           onClick={() => {
                             setShowSourceMenu(false);
-                            if (src.id === playerSource) return;
+                            // A manual pick turns auto off, even when it is the
+                            // source that is already playing.
+                            setAutoSource(false);
+                            storage.set("sourceAuto", false);
+                            autoActiveRef.current = false;
+                            autoTokenRef.current++;
+                            setAutoPicking(false);
+                            if (src.id === playerSource) {
+                              storage.set(STORAGE_KEYS.PLAYER_SOURCE, src.id);
+                              try {
+                                setSeriesSource(item.id, src.id);
+                              } catch {}
+                              return;
+                            }
                             // Manual selection wins over auto-failover
                             if (selectedEp) {
                               clearFailoverSource(
@@ -2589,6 +3272,9 @@ export default function TVPage({
                             }
                             setPlayerSource(src.id);
                             storage.set(STORAGE_KEYS.PLAYER_SOURCE, src.id);
+                            try {
+                              setSeriesSource(item.id, src.id);
+                            } catch {}
                             setM3u8Url(null);
                             setInterceptedSubs([]);
                             resolvedPlayerUrlRef.current = null;
@@ -2712,7 +3398,69 @@ export default function TVPage({
                     >
                       {skipPrompt === "intro"
                         ? t("tv.player.intro")
-                        : t("tv.player.outro")}
+                        : skipPrompt === "recap"
+                          ? t("tv.player.recap")
+                          : t("tv.player.outro")}
+                    </span>
+                  </button>
+                )}
+
+                {/* IntroDB no-data fallback: one-tap skip intro (+85s) */}
+                {showIntroFallback && (
+                  <button
+                    onClick={() => {
+                      introFallbackDismissedRef.current = true;
+                      setShowIntroFallback(false);
+                      seekBy(85);
+                    }}
+                    style={{
+                      position: "absolute",
+                      bottom: 24,
+                      right: 24,
+                      zIndex: 50,
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "center",
+                      gap: 1,
+                      background: "rgba(0,0,0,0.72)",
+                      border: "1px solid rgba(255,255,255,0.18)",
+                      borderRadius: 8,
+                      color: "white",
+                      cursor: "pointer",
+                      padding: "9px 18px",
+                      backdropFilter: "blur(6px)",
+                      WebkitBackdropFilter: "blur(6px)",
+                      transition: "background 0.15s, border-color 0.15s",
+                      fontFamily: "var(--font-body)",
+                      animation: "slideDown 0.2s ease",
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.background = "rgba(229,9,20,0.85)";
+                      e.currentTarget.style.borderColor = "rgba(229,9,20,0.5)";
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.background = "rgba(0,0,0,0.72)";
+                      e.currentTarget.style.borderColor =
+                        "rgba(255,255,255,0.18)";
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 700,
+                        letterSpacing: 1,
+                      }}
+                    >
+                      {t("tv.player.skip")}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: 10,
+                        color: "rgba(255,255,255,0.7)",
+                        letterSpacing: 1,
+                      }}
+                    >
+                      {t("tv.player.introFallback")}
                     </span>
                   </button>
                 )}
@@ -2866,6 +3614,23 @@ export default function TVPage({
             )}
             {!loadingSeason &&
               (seasonData?.episodes || episodeGroupCurrentEpisodes?.length) && (
+                <>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "flex-end",
+                    margin: "2px 0 10px",
+                  }}
+                >
+                  <button
+                    className="btn btn-secondary btn--sm"
+                    onClick={() => setShowBatchDownload(true)}
+                    disabled={currentSeasonEpisodes.length === 0}
+                    title={t("batchDownload.selectEpisodes")}
+                  >
+                    <DownloadIcon /> {t("batchDownload.open")}
+                  </button>
+                </div>
                 <div className="episodes-grid">
                   {currentSeasonEpisodes.map((ep) => {
                     const pk = `tv_${item.id}_s${selectedSeason}e${ep.episode_number}`;
@@ -2888,6 +3653,7 @@ export default function TVPage({
                     );
                   })}
                 </div>
+                </>
               )}
           </div>
         </>
@@ -2919,7 +3685,15 @@ export default function TVPage({
           hasProgress={(progress?.[epMenu.pk] ?? 0) > 0}
           watchedLabel={t("tv.contextMenu.markWatched")}
           unwatchedLabel={t("tv.contextMenu.markUnwatched")}
-          onMarkWatched={() => onMarkWatched?.(epMenu.pk)}
+          onMarkWatched={() => {
+            onMarkWatched?.(epMenu.pk);
+            runSmartDownloadRef.current?.(epMenu.pk, {
+              protectKey:
+                playing && epMenu.pk === currentProgressKey
+                  ? currentProgressKey
+                  : null,
+            });
+          }}
           onMarkUnwatched={() => onMarkUnwatched?.(epMenu.pk)}
           onMarkNotStarted={() => {
             onMarkUnwatched?.(epMenu.pk);
@@ -2949,6 +3723,20 @@ export default function TVPage({
           sessionTotal={blockedSession}
           alltimeTotal={blockedAlltime}
           onClose={() => setShowBlockedModal(false)}
+        />
+      )}
+
+      {showBatchDownload && (
+        <BatchDownloadModal
+          onClose={() => setShowBatchDownload(false)}
+          item={item}
+          season={selectedSeason}
+          episodes={currentSeasonEpisodes}
+          mediaName={mediaName}
+          posterPath={d.poster_path}
+          downloads={downloads}
+          source={playerSource}
+          onEnqueue={onEnqueueDownloads}
         />
       )}
 

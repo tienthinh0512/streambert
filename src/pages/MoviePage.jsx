@@ -51,6 +51,7 @@ import {
 } from "../components/Icons";
 import DownloadModal from "../components/DownloadModal";
 import TrailerModal from "../components/TrailerModal";
+import RemindMeButton from "../components/RemindMeButton";
 import BlockedStatsModal from "../components/BlockedStatsModal";
 import { useBlockedStats } from "../utils/useBlockedStats";
 import MediaCard from "../components/MediaCard";
@@ -76,6 +77,11 @@ import {
   GAMEPAD_CLEANUP_JS,
 } from "../utils/playerGamepadScript";
 import { useSourceId } from "../utils/useSourceId";
+
+// For Chinese donghua, prefer sources that resolve to a DIRECT HLS stream played
+// by the app's own player (no flaky third-party embed). Tried before generic
+// embeds so a broken provider can't strand playback.
+const DONGHUA_HLS_SOURCES = ["daophim", "nguonc", "vietsub", "phimbud", "auraflix"];
 import { setPlayerGamepadActive } from "../utils/gamepadPlayerState";
 import HiAnimeLoader from "../components/HiAnimeLoader";
 import PlayerSubtitlePanel from "../components/PlayerSubtitlePanel";
@@ -132,12 +138,34 @@ export default function MoviePage({
   const [subtitleOptions, setSubtitleOptions] = useState([]);
   const [preferredSubId, setPreferredSubId] = useState(null);
   const [chosenSubId, setChosenSubId] = useState(null);
+  // Multi-server sources (Phimbud, DaoPhim) report every working server so the
+  // viewer can switch without a re-resolve; "max" locks the sharpest level and
+  // buffers ahead, "auto" lets hls.js adapt to the bandwidth.
+  const [serverOptions, setServerOptions] = useState([]);
+  const [serverId, setServerId] = useState(null);
+  const lastPlayerRef = useRef(null);
+  const [qualityMode, setQualityMode] = useState(() =>
+    storage.get("qualityMode") === "auto" ? "auto" : "max",
+  );
+  // Auto source: on open, race the Vietnamese sources and play the best one
+  // (real HLS, sharpest, fastest). A manual pick in the menu turns it off. The
+  // winner is never written to the saved playerSource.
+  const [autoSource, setAutoSource] = useState(
+    () => storage.get("sourceAuto") !== false,
+  );
+  const [autoPicking, setAutoPicking] = useState(false);
+  const preResolvedRef = useRef(null); // { key, source, res } consumed once
+  const rankedRef = useRef([]); // ranked source ids, best first
+  const triedAutoRef = useRef(new Set());
+  const autoActiveRef = useRef(false);
+  const autoTokenRef = useRef(0); // bumped by item change / manual pick: voids an in-flight pick
   const [dubMode, setDubMode] = useState(
     () => storage.get(STORAGE_KEYS.HIANIME_DUB_MODE) || "sub",
   );
   const [anilistData, setAnilistData] = useState(null);
   const [menuPos, setMenuPos] = useState(null);
   const sourceRef = useRef(null);
+  const bestSourceRef = useRef({ itemId: null });
   const playerWrapRef = useRef(null);
   const webviewRef = useRef(null);
   // Always-current refs for interval callbacks, avoids stale closures without restarting the interval
@@ -154,6 +182,8 @@ export default function MoviePage({
   const resolvedPlayerUrlRef = useRef(null);
   const streamOkRef = useRef(false);
   const streamFailoverRef = useRef(false);
+  const failoverAttemptsRef = useRef(0);
+  const triedHlsRef = useRef(new Set());
   const [collection, setCollection] = useState(null); // { name, parts }
   // Webview loading overlay
   const [webviewLoading, setWebviewLoading] = useState(false);
@@ -182,6 +212,29 @@ export default function MoviePage({
   const isDonghua = useMemo(
     () => isDonghuaContent(item, details),
     [item.id, details],
+  );
+
+  // Next source to try: for donghua, walk the direct-HLS sources first, then
+  // fall back to the non-async embeds; otherwise just cycle non-async sources.
+  const pickNextPlayableSource = useCallback(
+    (current) => {
+      if (autoActiveRef.current) {
+        const next = rankedRef.current.find(
+          (id) => id !== current && !triedAutoRef.current.has(id),
+        );
+        if (next) {
+          triedAutoRef.current.add(next);
+          return next;
+        }
+      }
+      if (isDonghua) {
+        for (const id of DONGHUA_HLS_SOURCES) {
+          if (id !== current && !triedHlsRef.current.has(id)) return id;
+        }
+      }
+      return getNextNonAsyncSource(current);
+    },
+    [isDonghua],
   );
 
   // Direct (non-async) player URL. Anime-capable sources (Vidnest) use their
@@ -354,6 +407,9 @@ export default function MoviePage({
     setM3u8Url(null);
     setInterceptedSubs([]);
     setShowSourceMenu(false);
+    setServerOptions([]);
+    setServerId(null);
+    lastPlayerRef.current = null;
     setAnilistData(null);
     resolvedPlayerUrlRef.current = null;
     setResolvedPlayerUrl(null);
@@ -382,13 +438,13 @@ export default function MoviePage({
         setPlayerSource(next);
       }
     } else if (isDonghua) {
-      // Chinese animation: prefer a Vietnamese donghua source. A non-donghua
-      // embed (vidrift, vidsrc, …) frequently has no stream for donghua and just
-      // spins forever, so this is what "auto-pick a working source" means here.
+      // hhkungfu (streamfree/JW) and hh4k (CloudBeta) embeds stalled on
+      // "buffering" under Electron until site isolation was turned off in
+      // index.js; they play now, so a saved choice of either is honoured.
+      // Fall back to Daophim only when the saved source can't do donghua.
       if (!sourceIsDonghuaCapable(playerSource)) {
-        const next = sourceIsDonghuaCapable(saved)
-          ? saved
-          : DONGHUA_DEFAULT_SOURCE;
+        const savedOk = saved && sourceIsDonghuaCapable(saved);
+        const next = savedOk ? saved : "daophim";
         pageLog.info("source:auto-donghua", { from: playerSource, to: next });
         setPlayerSource(next);
       }
@@ -408,12 +464,16 @@ export default function MoviePage({
 
   // Resolve HiAnime movie URL via main-process IPC (scraping, no CORS)
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || autoPicking) return;
     const epKey = `movie_${item.id}_${dubMode}`;
+    // A result the auto-pick already resolved for this exact source: use it
+    // once instead of resolving (and probing) the same title again.
+    const pre = preResolvedRef.current;
+    const usePre = !!pre && pre.source === playerSource && pre.key === epKey;
 
     // Auto-failover: if a previous attempt taught us HiAnime doesn't have
     // this title, skip straight to the cached fallback source.
-    if (sourceIsAsync(playerSource)) {
+    if (!usePre && sourceIsAsync(playerSource)) {
       const cached = getFailoverSource(epKey);
       if (cached && cached !== playerSource) {
         setM3u8Url(null);
@@ -442,17 +502,20 @@ export default function MoviePage({
       tmdbId: item.id,
       dub: dubMode,
     });
-    window.electron
-      .resolveHiAnime({
-        source: playerSource,
-        title,
-        tmdbId: item.id,
-        subtitleId: preferredSubId || undefined,
-        seasonNumber: 1,
-        episodeNumber: 1,
-        isMovie: true,
-        translationType: dubMode,
-      })
+    if (usePre) preResolvedRef.current = null;
+    (usePre
+      ? Promise.resolve(pre.res)
+      : window.electron.resolveHiAnime({
+          source: playerSource,
+          title,
+          tmdbId: item.id,
+          subtitleId: preferredSubId || undefined,
+          seasonNumber: 1,
+          episodeNumber: 1,
+          isMovie: true,
+          translationType: dubMode,
+        })
+    )
       .then((res) => {
         if (!mounted) return;
         pageLog.info("resolve:result", {
@@ -466,6 +529,15 @@ export default function MoviePage({
           clearFailoverSource(epKey);
           setSubtitleOptions(res.subtitleOptions || []);
           setChosenSubId(res.subtitleId ?? null);
+          setServerOptions(Array.isArray(res.servers) ? res.servers : []);
+          setServerId(res.serverId ?? null);
+          lastPlayerRef.current = {
+            url: res.url,
+            referer: res.referer || "https://hianime.at/",
+            subtitle: res.subtitle || null,
+            subtitleText: res.subtitleText || null,
+            deobfuscate: res.deobfuscate === true,
+          };
           if (res.isDirectMp4 !== undefined) {
             window.electron
               .setPlayerVideo({
@@ -478,12 +550,17 @@ export default function MoviePage({
                 subtitleBg: storage.get(STORAGE_KEYS.SUBTITLE_BG) || "semi",
                 deobfuscate: res.deobfuscate === true,
                 startTime,
+                qualityMode,
               })
               .then((r) => {
                 if (!mounted) return;
                 resolvedPlayerUrlRef.current = r.playerUrl;
                 setResolvedPlayerUrl(r.playerUrl);
                 setM3u8Url(res.url);
+                // Local player has its own loading UI; drop our overlay now so a
+                // failed ready-poll can't leave it stuck over already-playing
+                // video/audio (e.g. phimbud).
+                setWebviewLoading(false);
               })
               .catch(() => {
                 if (mounted) setResolveError(i18n.t("movie.localPlayerFailed"));
@@ -491,12 +568,17 @@ export default function MoviePage({
           } else {
             resolvedPlayerUrlRef.current = res.url;
             setResolvedPlayerUrl(res.url);
+            // Async embed/page: our ready-poll cannot see a cross-origin iframe's
+            // <video>, so drop the overlay now instead of leaving it stuck over
+            // audio that is already playing. The embed has its own player UI.
+            setWebviewLoading(false);
           }
         } else {
-          // HiAnime doesn't have this title → switch to the next source
-          // automatically and remember the choice for next time.
-          const next = getNextNonAsyncSource(playerSource);
+          // Title not found on this source → switch to the next playable one.
+          // For donghua this walks the direct-HLS sources first.
+          const next = pickNextPlayableSource(playerSource);
           if (next) {
+            if (DONGHUA_HLS_SOURCES.includes(next)) triedHlsRef.current.add(next);
             pageLog.warn("resolve:failover", { from: playerSource, to: next });
             setFailoverSource(epKey, next);
             setM3u8Url(null);
@@ -524,7 +606,68 @@ export default function MoviePage({
     return () => {
       mounted = false;
     };
-  }, [playing, playerSource, dubMode, preferredSubId]);
+  }, [playing, playerSource, dubMode, preferredSubId, autoPicking]);
+
+  // Re-point the local player at another server (or quality mode) without a
+  // re-resolve: keep subtitles/deobfuscation, resume from the current position.
+  const reloadLocalPlayer = useCallback(async ({ url, referer, mode }) => {
+    const wv = webviewRef.current;
+    const last = lastPlayerRef.current;
+    if (!wv || !last || !window.electron?.setPlayerVideo) return;
+    let t = 0;
+    try {
+      t = await wv.executeJavaScript(
+        "(() => { const v = document.querySelector('video'); return v ? v.currentTime : 0; })()",
+      );
+    } catch {}
+    try {
+      await window.electron.setPlayerVideo({
+        url,
+        referer,
+        subtitle: last.subtitle,
+        subtitleText: last.subtitleText,
+        subtitleFontSize:
+          storage.get(STORAGE_KEYS.SUBTITLE_FONT_SIZE) || "medium",
+        subtitleBg: storage.get(STORAGE_KEYS.SUBTITLE_BG) || "semi",
+        deobfuscate: last.deobfuscate,
+        startTime: Math.max(0, Math.floor(Number(t) || 0)),
+        qualityMode: mode,
+      });
+      setM3u8Url(url);
+      wv.reload();
+    } catch (e) {
+      pageLog.warn("player:reload-failed", { error: String(e?.message || e) });
+    }
+  }, []);
+
+  const pickServer = useCallback(
+    (id) => {
+      const opt = serverOptions.find((o) => String(o.id) === String(id));
+      if (!opt || String(opt.id) === String(serverId)) return;
+      setServerId(opt.id);
+      if (lastPlayerRef.current) {
+        lastPlayerRef.current = {
+          ...lastPlayerRef.current,
+          url: opt.url,
+          referer: opt.referer,
+        };
+      }
+      reloadLocalPlayer({ url: opt.url, referer: opt.referer, mode: qualityMode });
+    },
+    [serverOptions, serverId, qualityMode, reloadLocalPlayer],
+  );
+
+  const toggleQuality = useCallback(() => {
+    const next = qualityMode === "max" ? "auto" : "max";
+    setQualityMode(next);
+    storage.set("qualityMode", next);
+    const cur =
+      serverOptions.find((o) => String(o.id) === String(serverId)) ||
+      lastPlayerRef.current;
+    if (cur?.url) {
+      reloadLocalPlayer({ url: cur.url, referer: cur.referer, mode: next });
+    }
+  }, [qualityMode, serverOptions, serverId, reloadLocalPlayer]);
 
   useEffect(() => {
     if (!window.electron) return;
@@ -542,6 +685,17 @@ export default function MoviePage({
   }, [item.id, playerSource, dubMode]);
 
   useEffect(() => {
+    failoverAttemptsRef.current = 0;
+    triedHlsRef.current = new Set();
+    preResolvedRef.current = null;
+    rankedRef.current = [];
+    triedAutoRef.current = new Set();
+    autoActiveRef.current = false;
+    autoTokenRef.current++;
+    setAutoPicking(false);
+  }, [item.id]);
+
+  useEffect(() => {
     if (!window.electron) return;
     let timer = null;
     const onOk = () => {
@@ -552,20 +706,32 @@ export default function MoviePage({
       }
     };
     const onErr = (d) => {
-      if (!playing || !sourceIsAsync(playerSource) || streamOkRef.current) return;
+      if (!playing) return;
+      // The Vietnamese donghua embeds (streamfree/CloudBeta) can emit a stray
+      // m3u8 200 and then 404 their real playlist, which would suppress
+      // failover. For these sources ignore a prior "ok" and fail over anyway.
+      const flakyEmbed =
+        playerSource === "hhkungfu" || playerSource === "hoathinh4k";
+      if (streamOkRef.current && !flakyEmbed) return;
+      if (failoverAttemptsRef.current >= 8) return;
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
         if (streamOkRef.current || streamFailoverRef.current) return;
         streamFailoverRef.current = true;
+        failoverAttemptsRef.current += 1;
         pageLog.warn("stream:dead", {
           source: playerSource,
           status: d?.status,
           url: d?.url,
+          attempt: failoverAttemptsRef.current,
         });
         const epKey = `movie_${item.id}_${dubMode}`;
-        const next = getNextNonAsyncSource(playerSource);
-        if (next) {
-          setFailoverSource(epKey, next);
+        // Always advance (cycle) to another source so a broken embed can't
+        // strand playback; for donghua this tries direct-HLS sources first.
+        const next = pickNextPlayableSource(playerSource);
+        if (next && next !== playerSource) {
+          if (DONGHUA_HLS_SOURCES.includes(next)) triedHlsRef.current.add(next);
+          if (!flakyEmbed) setFailoverSource(epKey, next);
           setM3u8Url(null);
           setInterceptedSubs([]);
           resolvedPlayerUrlRef.current = null;
@@ -577,7 +743,7 @@ export default function MoviePage({
         } else {
           setResolveError(i18n.t("movie.notFoundOnHiAnime"));
         }
-      }, 2500);
+      }, 2200);
     };
     const hOk = window.electron.onStreamOk(onOk);
     const hErr = window.electron.onStreamError(onErr);
@@ -720,7 +886,13 @@ export default function MoviePage({
         return "";
       }
     };
-    const asyncSrc = sourceIsAsync(playerSource);
+    // hhkungfu/hh4k resolve to a site page whose <video> sits in a cross-origin
+    // iframe, so the local-player "video ready" poll can never see it: treat
+    // them like regular pages and drop the loader on dom-ready.
+    const asyncSrc =
+      sourceIsAsync(playerSource) &&
+      playerSource !== "hhkungfu" &&
+      playerSource !== "hoathinh4k";
     const done = (kind, allowClear) => () => {
       const url = currentUrl();
       pageLog.info("webview:" + kind, { url, source: playerSource });
@@ -784,7 +956,7 @@ export default function MoviePage({
         resolved: !!resolvedPlayerUrl,
       });
       setWebviewLoading(false);
-    }, 25000);
+    }, 12000);
     return () => clearTimeout(t);
   }, [webviewLoading, playerSource, resolvedPlayerUrl]);
 
@@ -896,12 +1068,126 @@ export default function MoviePage({
     };
   }, [playing, progressKey, watchedThreshold, playerSource, progressViaFrames]);
 
-  const handlePlay = useCallback(() => {
+  // Pick the fastest reachable player source before loading (movie only; anime/
+  // donghua keep their dedicated auto-selection). Best-effort: falls back to the
+  // saved/default source if nothing is reachable. Playback then loads the
+  // highest quality the source/HLS offers.
+  const pickFastestSource = useCallback(
+    async (currentSource) => {
+      if (isAnime || isDonghua) return null;
+      if (typeof window === "undefined" || !window.electron?.probeUrls)
+        return null;
+      const current = PLAYER_SOURCES.find((s) => s.id === currentSource);
+      // Async sources (Phimbud, Daophim, …) resolve to HD HLS in main — keep them.
+      if (current?.async) return null;
+      const candidates = PLAYER_SOURCES.filter(
+        (s) => s.movieUrl && !s.async && !s.tag && !s.idType,
+      )
+        .map((s) => {
+          const url = getSourceUrl(s.id, "movie", item.id);
+          return url ? { id: s.id, url } : null;
+        })
+        .filter(Boolean);
+      // Only optimise among sources we can compare; keep any non-direct choice.
+      if (candidates.length < 2 || !candidates.some((c) => c.id === currentSource))
+        return null;
+      try {
+        const res = await window.electron.probeUrls(candidates);
+        const reachable = (res || [])
+          .filter((r) => r && r.ok)
+          .sort((a, b) => a.ms - b.ms);
+        if (!reachable.length) return null;
+        // If the current source failed to probe (redirect/TLS quirk), trust it
+        // rather than switching away from a source that may actually work.
+        if (!reachable.some((r) => r.id === currentSource)) return null;
+        return reachable[0].id;
+      } catch {
+        return null;
+      }
+    },
+    [isAnime, isDonghua, item.id],
+  );
+
+  const autoEligible = autoSource && !isAnime && !isDonghua;
+
+  // Race the sources and switch to the winner. Used on first play and when the
+  // viewer turns "Tự động" back on mid-session.
+  const runAutoPick = useCallback(async () => {
+    if (!window.electron?.resolveBest) return false;
+    const token = ++autoTokenRef.current;
+    setAutoPicking(true);
+    setM3u8Url(null);
+    setInterceptedSubs([]);
+    resolvedPlayerUrlRef.current = null;
+    setResolvedPlayerUrl(null);
+    resolvingUrlRef.current = false;
+    setResolvingUrl(false);
+    setResolveError(null);
+    setWebviewLoading(true);
+    const cache = storage.get("autoSourceCacheV2") || {};
+    const hit = cache[item.id];
+    const prefer =
+      hit && Date.now() - hit.ts < 6 * 3600 * 1000 ? hit.source : undefined;
+    let out = null;
+    try {
+      out = await window.electron.resolveBest({ title, tmdbId: item.id, prefer });
+    } catch (e) {
+      pageLog.warn("auto:failed", { error: String(e?.message || e) });
+    }
+    // The viewer switched movie / picked a source meanwhile: drop this result.
+    if (token !== autoTokenRef.current) return true;
+    if (out?.ok) {
+      pageLog.info("auto:pick", {
+        source: out.source,
+        cached: !!out.cached,
+        ranked: out.ranked,
+      });
+      preResolvedRef.current = {
+        key: `movie_${item.id}_${dubMode}`,
+        source: out.source,
+        res: out.res,
+      };
+      rankedRef.current = (out.ranked || []).map((r) => r.source);
+      triedAutoRef.current = new Set([out.source]);
+      autoActiveRef.current = true;
+      // Remember only the winning source id (stream URLs carry nonces).
+      // An incomplete race (slow sources cut off) must not pin its winner.
+      if (!out.capped) {
+        const entries = Object.entries(cache);
+        if (entries.length > 100) {
+          entries.sort((a, b) => (a[1]?.ts || 0) - (b[1]?.ts || 0));
+          delete cache[entries[0][0]];
+        }
+        cache[item.id] = { source: out.source, ts: Date.now() };
+        storage.set("autoSourceCacheV2", cache);
+      }
+      setPlayerSource(out.source);
+    } else {
+      autoActiveRef.current = false;
+      pageLog.warn("auto:no-winner", { error: out?.error });
+    }
+    setAutoPicking(false);
+    return !!out?.ok;
+  }, [item.id, title, dubMode]);
+
+  const handlePlay = useCallback(async () => {
+    setWebviewLoading(true);
+    if (autoEligible && window.electron?.resolveBest) {
+      setPlaying(true);
+      onHistory({ ...d, media_type: "movie", _adult: item?._adult === true });
+      if (await runAutoPick()) return;
+      // No Vietnamese source has it: carry on with the saved/default source.
+    }
+    if (bestSourceRef.current.itemId !== item.id) {
+      const best = await pickFastestSource(playerSource);
+      bestSourceRef.current = { itemId: item.id, id: best || null };
+      if (best && best !== playerSource) setPlayerSource(best);
+    }
     setM3u8Url(null);
     setInterceptedSubs([]);
     setPlaying(true);
     onHistory({ ...d, media_type: "movie", _adult: item?._adult === true });
-  }, [d, onHistory, item]);
+  }, [d, onHistory, item, pickFastestSource, playerSource, autoEligible, runAutoPick]);
 
   // Intercept fullscreen requests from embedded players (vidsrc / 2embed use
   // the native Fullscreen API which would otherwise fullscreen the entire app).
@@ -1092,6 +1378,7 @@ export default function MoviePage({
                   <PlayIcon /> {playing ? t("movie.restart") : t("movie.play")}
                 </button>
               )}
+              {isUnreleased && <RemindMeButton item={d} />}
               {trailerKey &&
                 (restricted ? (
                   <button
@@ -1179,7 +1466,7 @@ export default function MoviePage({
                   borderRadius: "inherit",
                 }}
               >
-                {sourceIsAsync(playerSource) ? (
+                {sourceIsAsync(playerSource) || autoPicking ? (
                   <HiAnimeLoader
                     what="movie"
                     playerStarting={!resolvingUrl && !!resolvedPlayerUrl}
@@ -1375,6 +1662,42 @@ export default function MoviePage({
                   </select>
                 )}
                 
+                {sourceIsAsync(playerSource) && serverOptions.length > 1 && (
+                  <select
+                    className="player-overlay-fade"
+                    value={serverId ?? ""}
+                    onChange={(e) => pickServer(e.target.value)}
+                    title={t("movie.pickServer")}
+                    style={{
+                      background: "var(--surface2)",
+                      color: "var(--text)",
+                      border: "1px solid var(--border)",
+                      borderRadius: "var(--radius)",
+                      padding: "6px 8px",
+                      fontSize: 12,
+                      cursor: "pointer",
+                    }}
+                  >
+                    {serverOptions.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {`${o.label}${o.height ? " · " + o.height + "p" : ""}${o.bitrate ? " · " + o.bitrate + " Mbps" : ""}${o.mbps ? " · ↓" + o.mbps + " Mb/s" : ""}`}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {sourceIsAsync(playerSource) && m3u8Url && (
+                  <button
+                    className="player-overlay-btn player-overlay-fade"
+                    onClick={toggleQuality}
+                    title={t("movie.qualityToggle")}
+                    aria-pressed={qualityMode === "max"}
+                    style={qualityMode === "max" ? { color: "var(--red)" } : undefined}
+                  >
+                    {qualityMode === "max"
+                      ? t("movie.qualityMax")
+                      : t("movie.qualityAuto")}
+                  </button>
+                )}
               <button
                 className="player-overlay-btn"
                 onClick={() => setShowSubPreview((v) => !v)}
@@ -1398,6 +1721,7 @@ export default function MoviePage({
                 <SourceIcon />
                 {PLAYER_SOURCES.find((s) => s.id === playerSource)?.label ??
                   t("movie.source")}
+                {autoEligible ? ` · ${t("movie.sourceAutoShort")}` : ""}
               </button>
               {/* Sub/Dub toggle: HiAnime, and anime-capable sources (Vidnest) on anime titles */}
               {((sourceIsAsync(playerSource) &&
@@ -1472,18 +1796,48 @@ export default function MoviePage({
                 style={{ top: menuPos.top, left: menuPos.left }}
                 onClick={(e) => e.stopPropagation()}
               >
+                {!isAnime && !isDonghua && (
+                  <button
+                    className={
+                      "source-dropdown__item" +
+                      (autoSource ? " source-dropdown__item--active" : "")
+                    }
+                    onClick={() => {
+                      setShowSourceMenu(false);
+                      if (autoSource) return;
+                      setAutoSource(true);
+                      storage.set("sourceAuto", true);
+                      if (playing) runAutoPick();
+                    }}
+                  >
+                    <span>{t("movie.sourceAuto")}</span>
+                    <span className="source-dropdown__note">
+                      {t("movie.sourceAutoNote")}
+                    </span>
+                  </button>
+                )}
                 {PLAYER_SOURCES.map((src) => (
                   <button
                     key={src.id}
                     className={
                       "source-dropdown__item" +
-                      (playerSource === src.id
+                      (!autoEligible && playerSource === src.id
                         ? " source-dropdown__item--active"
                         : "")
                     }
                     onClick={() => {
                       setShowSourceMenu(false);
-                      if (src.id === playerSource) return;
+                      // A manual pick turns auto off, even if it is the source
+                      // that is already playing.
+                      setAutoSource(false);
+                      storage.set("sourceAuto", false);
+                      autoActiveRef.current = false;
+                      autoTokenRef.current++;
+                      setAutoPicking(false);
+                      if (src.id === playerSource) {
+                        storage.set(STORAGE_KEYS.PLAYER_SOURCE, src.id);
+                        return;
+                      }
                       // Manual selection wins over auto-failover
                       clearFailoverSource(`movie_${item.id}_${dubMode}`);
                       setPlayerSource(src.id);

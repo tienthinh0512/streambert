@@ -19,6 +19,7 @@ const auraflix = require("./auraflix");
 const hoathinh4k = require("./hoathinh4k");
 const hhkungfu = require("./hhkungfu");
 const logger = require("./logger");
+const { probeBitrate, rankCandidates } = require("./streamQuality");
 const https = require("https");
 const http = require("http");
 const fs = require("fs");
@@ -528,6 +529,9 @@ let _currentSubtitleFontSize = "medium";
 let _currentSubtitleBg = "semi";
 let _currentVideoStartTime = 0;
 let _currentDeobfuscate = false;
+// "max" = lock the sharpest level and buffer ahead before playing (default);
+// "auto" = let hls.js adapt the level to the measured bandwidth.
+let _currentQualityMode = "max";
 
 function proxied(u) {
   return `/proxy?t=${_serverToken}&url=${encodeURIComponent(u)}`;
@@ -618,31 +622,79 @@ function buildPlayerHtml(videoUrl, startTime, subtitleUrl, subtitleText, nonce) 
     track = `<track kind="subtitles" src="${escapeHtmlAttr(proxied(subtitleUrl))}" srclang="en" label="Subtitles" default>`;
   }
   const start = Number.isFinite(Number(startTime)) ? Number(startTime) : 0;
+  const maxMode = _currentQualityMode === "max";
   return `<!DOCTYPE html>
 <html><head><meta charset="utf-8">
-<style>*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;background:#000;overflow:hidden}video{width:100%;height:100%;object-fit:contain;display:block}</style>
+<style>*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;background:#000;overflow:hidden}video{width:100%;height:100%;object-fit:contain;display:block}#buf{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0;transition:opacity .2s ease;z-index:2147483646}#buf.on{opacity:1}#buf span{background:rgba(0,0,0,.6);color:#fff;padding:8px 16px;border-radius:999px;font:600 14px 'DM Sans',system-ui,sans-serif;text-shadow:0 1px 3px #000}</style>
 <style id="cue-style">${cueCss}</style>
 </head><body>
-<video id="v" controls playsinline autoplay>${track}</video>
+<video id="v" controls playsinline>${track}</video>
+<div id="buf"><span id="bufTxt"></span></div>
 <script nonce="${nonce}" src="/hls.js?t=${_serverToken}"></script>
 <script nonce="${nonce}">
   const video=document.getElementById('v');
+  const buf=document.getElementById('buf'),bufTxt=document.getElementById('bufTxt');
+  const MAX=${maxMode};
+  const PRE=15,REBUF=12;
+  const ahead=()=>{try{const b=video.buffered;for(let i=0;i<b.length;i++){if(video.currentTime>=b.start(i)-0.3&&video.currentTime<=b.end(i)+0.3)return b.end(i)-video.currentTime;}}catch(e){}return 0;};
+  // A hole right after the playhead is a seam between buffered ranges, not a
+  // lack of data: playback must keep running so hls.js can jump over it.
+  const gapAhead=()=>{try{const b=video.buffered;for(let i=0;i<b.length;i++){const d=b.start(i)-video.currentTime;if(d>0&&d<2)return true;}}catch(e){}return false;};
+  const setBuf=(on)=>buf.classList.toggle('on',on);
+  let waitTimer=null,started=false;
+  // Sharpest-first: do not start (or resume after a stall) until a cushion is buffered.
+  function playWhenBuffered(target,timeout){
+    if(!MAX){video.play().catch(()=>{});return;}
+    clearInterval(waitTimer);
+    const t0=Date.now();
+    setBuf(true);
+    waitTimer=setInterval(()=>{
+      const a=ahead();
+      bufTxt.textContent='Đang đệm '+Math.min(Math.floor(a),target)+'/'+target+'s';
+      if(a>=target||gapAhead()||Date.now()-t0>timeout||video.ended){
+        clearInterval(waitTimer);waitTimer=null;setBuf(false);
+        video.play().catch(()=>{});
+      }
+    },400);
+  }
+  video.addEventListener('playing',()=>{started=true;setBuf(false);});
+  video.addEventListener('waiting',()=>{
+    if(MAX&&started&&!waitTimer&&!video.seeking&&!video.ended&&!gapAhead()){video.pause();playWhenBuffered(REBUF,30000);}
+  });
   const subText=${jsonForScript(subtitleText || null)};
   if(subText){const t=document.getElementById('subtrack');if(t){t.src=URL.createObjectURL(new Blob([subText],{type:'text/vtt'}));}}
   const src=${jsonForScript(proxied(videoUrl))};
   const startTime=${start};
   if(window.Hls&&Hls.isSupported()){
-    const hls=new Hls({autoStartLoad:false});
+    const cfg={autoStartLoad:false};
+    if(MAX){cfg.maxBufferLength=90;cfg.maxMaxBufferLength=120;cfg.maxBufferSize=100*1000*1000;}
+    const hls=new Hls(cfg);
     hls.loadSource(src);hls.attachMedia(video);
     hls.on(Hls.Events.MANIFEST_PARSED,()=>{
-      // start on the best quality (like ani-cli); ABR may still adapt downwards
-      hls.startLevel=hls.levels.length-1;
+      const levels=hls.levels||[];
+      // sharpest level by height, then bitrate (not by array order)
+      let top=0;
+      levels.forEach((L,i)=>{const T=levels[top];if((L.height||0)>(T.height||0)||((L.height||0)===(T.height||0)&&(L.bitrate||0)>(T.bitrate||0)))top=i;});
+      if(MAX){hls.startLevel=top;hls.currentLevel=top;}
       hls.startLoad(startTime>0?startTime:-1);
-      video.play().catch(()=>{});
+      playWhenBuffered(PRE,25000);
+      // Manual quality selector (Auto + each HLS level).
+      try{
+        if(levels.length>1){
+          const sel=document.createElement('select');
+          sel.style.cssText='position:fixed;top:10px;right:10px;z-index:2147483647;background:rgba(0,0,0,.62);color:#fff;border:1px solid rgba(255,255,255,.22);border-radius:8px;padding:6px 8px;font-size:13px;cursor:pointer;outline:none';
+          const auto=document.createElement('option');auto.value='-1';auto.text='Tự động';sel.appendChild(auto);
+          levels.forEach((L,i)=>{const o=document.createElement('option');o.value=String(i);o.text=(L.height?L.height+'p':'Nguồn '+(i+1))+(L.bitrate?' · '+(L.bitrate/1e6).toFixed(1)+' Mbps':'');sel.appendChild(o);});
+          sel.value=MAX?String(top):'-1';
+          sel.addEventListener('change',()=>{const v=parseInt(sel.value,10);hls.currentLevel=v;});
+          document.body.appendChild(sel);
+        }
+      }catch(e){}
     });
   }else if(video.canPlayType('application/vnd.apple.mpegurl')){
     video.src=src;
     if(startTime>0)video.addEventListener('loadedmetadata',()=>{video.currentTime=startTime;},{once:true});
+    video.play().catch(()=>{});
   }
 </script>
 </body></html>`;
@@ -948,6 +1000,76 @@ const asPosInt = (v, fallback) => {
   return Number.isFinite(n) && n >= 0 && n < 100000 ? n : fallback;
 };
 
+// ── Vietnamese sources: shared resolver + auto-pick helpers ───────────────────
+const VN_SOURCES = ["phimbud", "daophim", "nguonc", "vietsub", "auraflix"];
+
+// Retry a resolver with an "OVA" stripped from the title when the exact title
+// misses (some catalogues index the OVA without the marker, so an OVA-titled
+// movie otherwise fails everywhere).
+async function resolveVnSource(source, args, report) {
+  const tryWithVariants = async (fn) => {
+    let r = await fn(args);
+    if (r && r.ok) return r;
+    const t = String(args.title || "");
+    const alt = t
+      .replace(/\bOVA\b/gi, "")
+      .replace(/\s+:/g, ":")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+    if (alt && alt !== t) r = await fn({ ...args, title: alt });
+    return r;
+  };
+  switch (source) {
+    case "vietsub":
+      return tryWithVariants((a) => vietsub.resolveVietnamese("phimapi", a, report));
+    case "nguonc":
+      return tryWithVariants((a) => vietsub.resolveVietnamese("nguonc", a, report));
+    case "phimbud":
+      return tryWithVariants((a) => phimbud.resolve(a, report));
+    case "daophim":
+      return tryWithVariants((a) => daophim.resolve(a, report));
+    case "auraflix":
+      return tryWithVariants((a) => auraflix.resolve(a, report));
+    default:
+      return null;
+  }
+}
+
+// Real average video bitrate (+ advertised top variant) of an HLS result that
+// did not report its own quality. Every URL is checked like the proxy does
+// (public hosts only) and fetched through Chromium, bypassing its cache.
+async function measureHls(url, referer, timeoutMs = 9000) {
+  const doFetch = net && typeof net.fetch === "function" ? net.fetch : fetch;
+  const fetchFn = async (u, { referer: ref, range } = {}) => {
+    await assertPublicUrl(u);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const headers = { "User-Agent": USER_AGENT, Accept: "*/*" };
+      if (ref) headers.Referer = ref;
+      if (range) headers.Range = range;
+      const init = {
+        headers,
+        redirect: "follow",
+        cache: "no-store",
+        signal: ctrl.signal,
+      };
+      if (ref) {
+        init.referrer = ref;
+        init.referrerPolicy = "unsafe-url";
+      }
+      return await doFetch(u, init);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  try {
+    return await probeBitrate(url, referer, { fetchFn });
+  } catch {
+    return null;
+  }
+}
+
 // ── IPC registration ──────────────────────────────────────────────────────────
 
 function register() {
@@ -985,10 +1107,144 @@ function register() {
       : "semi";
     _currentVideoStartTime = asPosInt(args.startTime, 0);
     _currentDeobfuscate = args.deobfuscate === true;
+    _currentQualityMode = args.qualityMode === "auto" ? "auto" : "max";
     const server = await getPlayerServer();
     return {
       playerUrl: `http://127.0.0.1:${server.address().port}/player?t=${_serverToken}`,
     };
+  });
+
+  // Race the Vietnamese sources for a movie and return the best one: real HLS
+  // first, then sharpest, then fastest. `prefer` (a source that won recently)
+  // is tried alone first so repeat opens skip the race.
+  ipcMain.handle("resolve-best", async (event, args = {}) => {
+    const log = logger.create("resolve:best");
+    const title = asString(args.title);
+    if (!title) return { ok: false, error: "Missing title" };
+    // Movies by default; series pass isMovie:false with the season/episode.
+    const base = {
+      title,
+      tmdbId: Number(args.tmdbId) || undefined,
+      isMovie: args.isMovie !== false,
+      seasonNumber: asPosInt(args.seasonNumber, 1) || 1,
+      episodeNumber: asPosInt(args.episodeNumber, 1) || 1,
+      translationType: "sub",
+    };
+    const send = (stage) => {
+      try {
+        if (!event.sender.isDestroyed()) {
+          event.sender.send("hianime-progress", { stage });
+        }
+      } catch {
+        // renderer went away
+      }
+    };
+    const noop = () => {};
+    const evaluate = async (source) => {
+      const t0 = Date.now();
+      let res;
+      try {
+        res = await withTimeout(resolveVnSource(source, base, noop), 22000, source);
+      } catch {
+        return null;
+      }
+      if (!res || !res.ok || !res.url) return null;
+      // Phimbud's own AuraFlix fallback duplicates the AuraFlix candidate.
+      if (source === "phimbud" && res.sourceName === "Phimbud→AuraFlix") return null;
+      const hls = res.isDirectMp4 !== undefined;
+      let q = { height: 0, bandwidth: 0, bitrate: 0, mbps: 0 };
+      if (hls) {
+        const top = Array.isArray(res.servers) ? res.servers[0] : null;
+        if (top) {
+          q = {
+            height: top.height || 0,
+            bandwidth: top.bandwidth || 0,
+            bitrate: top.bitrate || 0,
+            mbps: top.mbps || 0,
+          };
+        }
+        // Sources that did not measure themselves: read the real bitrate.
+        if (!q.bitrate) {
+          const m = await measureHls(res.url, res.referer);
+          if (m) q = { ...q, height: q.height || m.height, bandwidth: q.bandwidth || m.bandwidth, bitrate: m.bitrate || 0 };
+        }
+      }
+      return { source, res, kind: hls ? "hls" : "embed", ...q, ms: Date.now() - t0 };
+    };
+    try {
+      send("search");
+      if (VN_SOURCES.includes(args.prefer)) {
+        const c = await evaluate(args.prefer);
+        if (c && c.kind === "hls") {
+          log.info("cached winner", { source: c.source, height: c.height });
+          return { ok: true, source: c.source, res: c.res, ranked: [], cached: true };
+        }
+      }
+      const results = [];
+      let capped = false;
+      await new Promise((resolve) => {
+        let pending = VN_SOURCES.length;
+        let grace = null;
+        const hard = setTimeout(() => {
+          capped = true; // slow sources were cut off: the ranking is incomplete
+          resolve();
+        }, 18000);
+        const finish = () => {
+          clearTimeout(hard);
+          clearTimeout(grace);
+          resolve();
+        };
+        for (const s of VN_SOURCES) {
+          evaluate(s)
+            .then((c) => {
+              if (!c) return;
+              results.push(c);
+              send("stream");
+              // Only an exceptionally high bitrate ends the race early; otherwise
+              // wait for the slower sources, which often carry the best picture.
+              if (!grace && c.kind === "hls" && c.bitrate >= 8) {
+                grace = setTimeout(finish, 2000);
+              }
+            })
+            .catch(() => {})
+            .finally(() => {
+              if (--pending === 0) finish();
+            });
+        }
+      });
+      const ranked = rankCandidates(results);
+      log.info("ranked", {
+        ranked: ranked.map((c) => ({
+          s: c.source,
+          k: c.kind,
+          h: c.height,
+          br: c.bitrate,
+          mbps: c.mbps,
+          ms: c.ms,
+        })),
+      });
+      // Embed-only results cannot be measured or driven by the local player, so
+      // auto never overrides the viewer's own source with one.
+      if (!ranked.length || ranked[0].kind !== "hls") {
+        return { ok: false, error: "No HLS source has this title" };
+      }
+      return {
+        ok: true,
+        source: ranked[0].source,
+        res: ranked[0].res,
+        capped,
+        ranked: ranked.map((c) => ({
+          source: c.source,
+          kind: c.kind,
+          height: c.height,
+          bitrate: c.bitrate,
+          mbps: c.mbps,
+          ms: c.ms,
+        })),
+      };
+    } catch (e) {
+      return { ok: false, error: String(e?.message || e).slice(0, 200) };
+    }
   });
 
   ipcMain.handle("resolve-hianime", async (event, args = {}) => {
@@ -1005,19 +1261,10 @@ function register() {
       }
     };
     try {
-      // Generic async resolver: Vietnamese sources (Vietsub / NguonC) dispatch
-      // here and reuse the same progress/loader pipeline as HiAnime.
-      if (args.source === "vietsub" || args.source === "nguonc") {
-        return await vietsub.resolveVietnamese(args.source, args, report);
-      }
-      if (args.source === "phimbud") {
-        return await phimbud.resolve(args, report);
-      }
-      if (args.source === "daophim") {
-        return await daophim.resolve(args, report);
-      }
-      if (args.source === "auraflix") {
-        return await auraflix.resolve(args, report);
+      // Vietnamese sources (Vietsub / NguonC / Phimbud / DaoPhim / AuraFlix)
+      // share one resolver and the same progress/loader pipeline as HiAnime.
+      if (VN_SOURCES.includes(args.source)) {
+        return await resolveVnSource(args.source, args, report);
       }
       if (args.source === "hoathinh4k") {
         const r = await withTimeout(
@@ -1164,5 +1411,6 @@ module.exports = {
     unwrapApiHtml,
     rewritePlaylist,
     normalizeTitle,
+    buildPlayerHtml,
   },
 };

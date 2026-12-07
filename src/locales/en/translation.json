@@ -1,13 +1,30 @@
 {
-  "common": {"category": {
-    "sort": {
-      "default": "Default",
-      "rating": "Top rated",
-      "year": "Newest",
-      "title": "Title A-Z"
-    }
-  },
-  
+  "common": {
+    "category": {
+      "sort": {
+        "default": "Default",
+        "rating": "Top rated",
+        "year": "Newest",
+        "title": "Title A-Z"
+      },
+      "adultSort": {
+        "hot": "Hot",
+        "new": "New",
+        "trending": "Trending",
+        "views": "Most viewed"
+      },
+      "adultSearch": {
+        "placeholder": "Search in 18+ catalog",
+        "submit": "Search",
+        "clear": "Clear"
+      },
+      "adultViews": "views",
+      "filter": {
+        "rating": "Rating (IMDb/stars)",
+        "all": "All",
+        "year": "Release year"
+      }
+    },
     "close": "Close",
     "save": "Save",
     "movie": "Movie",
@@ -202,21 +219,25 @@
       "storage": {
         "title": "Storage & Data",
         "subtitle": "Clear cache, watch progress, downloads, or reset the entire app"
+      },
+      "sync": {
+        "title": "Sync",
+        "subtitle": "Connect Trakt and AniList to sync your lists"
       }
     },
     "general": {
       "tmdbTitle": "TMDB Read Access Token",
       "tmdbDesc": "Used to fetch movie and TV metadata, posters, ratings, and cast info from The Movie Database.",
       "notSet": "(not set)",
-    "changeToken": "Change API Token"
-  },
-    "phimbud": {"contentRegion": {
-      "title": "Content region",
-      "description": "Choose whether Home shows titles popular in Vietnam or worldwide. Also sets the default of the Home region switch.",
-      "vn": "Vietnam",
-      "global": "Worldwide"
+      "changeToken": "Change API Token"
     },
-    
+    "phimbud": {
+      "contentRegion": {
+        "title": "Content region",
+        "description": "Choose whether Home shows titles popular in Vietnam or worldwide. Also sets the default of the Home region switch.",
+        "vn": "Vietnam",
+        "global": "Worldwide"
+      },
       "title": "Phimbud",
       "description": "Log in with your Phimbud account to watch content from the Phimbud source. Credentials are only used to obtain a session; your password is not stored.",
       "email": "Email",
@@ -273,7 +294,8 @@
       "introAuto": "Auto Skip",
       "introAutoDesc": "Automatically jumps past the intro/outro when reached.",
       "introManual": "Manual Skip",
-      "introManualDesc": "Shows a \"Skip Intro\" button at the bottom of the player."
+      "introManualDesc": "Shows a \"Skip Intro\" button at the bottom of the player.",
+      "netflix": "Netflix-style (Watch Credits)"
     },
     "subtitles": {
       "title": "Subtitle Downloads",
@@ -317,7 +339,11 @@
       "folderTitle": "Download Folder",
       "folderDesc": "Downloaded videos will be saved here. Make sure the folder exists and Streambert has write access to it.",
       "browse": "Browse …",
-      "noFolder": "⚠ No download folder set - videos cannot be downloaded until you set one."
+      "noFolder": "⚠ No download folder set - videos cannot be downloaded until you set one.",
+      "smartTitle": "Smart Downloads",
+      "smartDesc": "Automatically queue the next episode after you finish one, and optionally delete episodes you've watched.",
+      "smartQueueNext": "Queue the next episode automatically",
+      "smartDeleteWatched": "Delete downloaded episodes after watching"
     },
     "notifications": {
       "title": "Desktop Notifications",
@@ -429,7 +455,9 @@
       "reduceAnim": "Reduce animations",
       "reduceAnimDesc": "Disables transitions and hover effects throughout the app.",
       "controller": "Controller support",
-      "controllerDesc": "Navigate menus with a D-pad/stick and use A/B to select and go back. In the player: A play/pause, D-pad seek/volume, LB/RB skip ±15s, Y fullscreen, B exit."
+      "controllerDesc": "Navigate menus with a D-pad/stick and use A/B to select and go back. In the player: A play/pause, D-pad seek/volume, LB/RB skip ±15s, Y fullscreen, B exit.",
+      "hoverPreview": "Hover preview",
+      "hoverPreviewDesc": "Show an enlarged trailer preview when you rest the mouse on a card. Pointer only; controllers and keyboards are unaffected."
     },
     "library": {
       "title": "Library & Privacy",
@@ -449,6 +477,12 @@
       "home": "🏠  Home",
       "history": "🕐  Library / History",
       "downloads": "⬇  Downloads"
+    },
+    "profiles": {
+      "title": "Profiles",
+      "desc": "Create separate profiles for family members, with optional PINs and a Kids Mode.",
+      "askOnStartup": "Ask for profile on startup",
+      "manage": "Manage profiles"
     }
   },
   "closeConfirm": {
@@ -748,7 +782,9 @@
     "showInFolder": "Show in folder",
     "delete": "Delete",
     "openErrorLog": "Open error log",
-    "viewLog": "View Log"
+    "viewLog": "View Log",
+    "queued": "Queued",
+    "queuedPosition": "Queue position {{position}}"
   },
   "movie": {
     "localPlayerFailed": "Failed to start local player",
@@ -783,6 +819,13 @@
     "popoutReloadHint": "Closing the pop-out will reload the player here.",
     "closePopoutReturn": "Close pop-out & return",
     "changeSource": "Change source",
+    "sourceAuto": "Auto (best)",
+    "sourceAutoNote": "sharpest + fastest",
+    "sourceAutoShort": "Auto",
+    "pickServer": "Choose server",
+    "qualityMax": "Max quality",
+    "qualityAuto": "Auto quality",
+    "qualityToggle": "Max quality: sharpest level + buffer ahead. Auto: adapts to your speed",
     "toggleSubDub": "Toggle Sub/Dub",
     "sub": "SUB",
     "dub": "DUB",
@@ -830,7 +873,8 @@
     },
     "play": "Play",
     "watchNow": "Watch Now",
-    "moreInfo": "More Info"
+    "moreInfo": "More Info",
+    "playSomething": "Play Something"
   },
   "mediaCard": {
     "noImage": "No Image",
@@ -840,7 +884,10 @@
     "badgeTV": "TV",
     "badgeHD": "HD",
     "markWatched": "✓ Mark as Watched",
-    "markUnwatched": "↩ Mark as Unwatched"
+    "markUnwatched": "↩ Mark as Unwatched",
+    "addMyList": "Add to My List",
+    "removeMyList": "Remove from My List",
+    "removeFromContinue": "Remove from Continue Watching"
   },
   "trending": {
     "ageRestricted": "Age-restricted",
@@ -992,7 +1039,9 @@
       "seasonEpisode": "Season {{season}} · Episode {{episode}}",
       "startingIn": "Starting in <num>{{seconds}}</num>s...",
       "playNow": "Play Now",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "nextEpisode": "Next Episode",
+      "watchCredits": "Watch Credits"
     },
     "player": {
       "seasonEpisodeShort": "Season {{season}} · E{{episode}}",
@@ -1018,6 +1067,8 @@
       "skip": "SKIP",
       "intro": "INTRO",
       "outro": "OUTRO",
+      "recap": "RECAP",
+      "introFallback": "INTRO +85s",
       "introMarker": "Intro",
       "outroMarker": "Outro",
       "percentWatched": "{{percent}}% watched",
@@ -1039,5 +1090,86 @@
       "downloadingClickView": "Downloading… - click to view in Downloads",
       "downloadedClickView": "Downloaded - click to view in Downloads"
     }
+  },
+  "reminders": {
+    "add": "Remind Me",
+    "reminded": "Reminder set",
+    "availableToast": "{{count}} reminder(s) are out now — added to your watchlist.",
+    "notifyTitle": "Now available",
+    "notifyBody": "{{names}} is out now."
+  },
+  "comingSoon": {
+    "title": "Coming Soon",
+    "subtitle": "Upcoming movies and shows with release dates.",
+    "error": "Could not load upcoming titles.",
+    "empty": "Nothing upcoming right now.",
+    "inDays": "in {{days}} days",
+    "today": "Today",
+    "loadingTrailer": "Loading…",
+    "trailer": "Trailer",
+    "details": "Details"
+  },
+  "batchDownload": {
+    "title": "Download Season {{season}}",
+    "selectAll": "Select all",
+    "selectNone": "Select none",
+    "includeSubtitles": "Include subtitles",
+    "none": "No downloadable episodes in this season.",
+    "downloaded": "Downloaded",
+    "unreleased": "Unreleased",
+    "selected": "{{count}} selected",
+    "start": "Start download",
+    "open": "Download season",
+    "selectEpisodes": "Select episodes to download"
+  },
+  "profiles": {
+    "whosWatching": "Who's watching?",
+    "subtitle": "Choose a profile to keep everyone's lists separate.",
+    "wrongPin": "Wrong PIN.",
+    "saveFailed": "Could not save profile.",
+    "deleteConfirm": "Delete profile “{{name}}”? This removes its lists and progress.",
+    "lastProfile": "You can't delete the last profile.",
+    "deleteFailed": "Could not delete profile.",
+    "enterPin": "Enter PIN",
+    "editProfile": "Edit profile",
+    "addProfile": "Add profile",
+    "kidsBadge": "KIDS",
+    "locked": "Locked",
+    "unlock": "Unlock",
+    "name": "Name",
+    "namePlaceholder": "Profile name",
+    "color": "Color",
+    "avatar": "Avatar",
+    "kidsMode": "Kids Mode (PG/TV-PG limit, hides 18+)",
+    "pinOptional": "PIN (optional, 4 digits)",
+    "pinPlaceholder": "Leave empty for no PIN",
+    "removePin": "Remove PIN lock",
+    "pinFourDigits": "PIN must be 4 digits.",
+    "delete": "Delete profile"
+  },
+  "sync": {
+    "traktTitle": "Trakt",
+    "traktDesc": "Sync your watchlist and watched history with Trakt.",
+    "clientIdPlaceholder": "Trakt Client ID",
+    "connectTrakt": "Connect Trakt",
+    "pasteToken": "Paste access token",
+    "saveToken": "Save token",
+    "syncNow": "Sync Now",
+    "disconnect": "Disconnect",
+    "deviceCodeHint": "Open trakt.tv/activate and enter this code:",
+    "openTrakt": "Open Trakt",
+    "anilistTitle": "AniList",
+    "anilistDesc": "Import your AniList planning/completed lists. Local entries are never removed.",
+    "connectAniList": "Connect AniList",
+    "createToken": "Create token",
+    "scrobble": "Scrobble watched titles to Trakt automatically",
+    "lastTrakt": "Last Trakt sync {{time}} · pulled {{pulled}}, pushed {{pushed}}",
+    "lastAniList": "Last AniList sync {{time}}",
+    "syncResult": "Pulled {{pulled}}, pushed {{pushed}}, {{errors}} error(s).",
+    "connectedTrakt": "Trakt connected.",
+    "disconnectedTrakt": "Trakt disconnected.",
+    "connectedAniList": "AniList connected.",
+    "disconnectedAniList": "AniList disconnected.",
+    "clientSecretPlaceholder": "Trakt Client Secret"
   }
 }

@@ -20,6 +20,13 @@
 const { ipcMain, net } = require("electron");
 const crypto = require("crypto");
 const auraflix = require("./auraflix");
+const {
+  parseMasterPlaylist,
+  parseMediaPlaylist,
+  avgBitrate,
+  topVariant,
+  rankServers,
+} = require("./streamQuality");
 
 const BASE = "https://phimfly.com/api/tv/v1";
 const USER_AGENT =
@@ -280,38 +287,61 @@ async function fetchTextChecked(url, referer, timeoutMs) {
 // Deep-probe a server: fetch the playlist, then fetch the first real segment
 // (deobfuscating the URI) and require actual bytes. A playlist that loads is
 // not enough — some mirrored segment hosts are dead (404) even though the
-// m3u8 does. Returns { ok, ms }.
-async function deepProbe(masterUrl, referer, timeoutMs = 6000) {
+// m3u8 does. Returns { ok, ms, height, bandwidth }. With `measureBytes` > 0 the
+// first segment is downloaded (Range) and timed so `mbps` (download speed) is
+// returned too.
+async function deepProbe(masterUrl, referer, timeoutMs = 10000, measureBytes = 0) {
   const t0 = Date.now();
   let text = await fetchTextChecked(masterUrl, referer, timeoutMs);
   if (!text || !/#EXTM3U/.test(text.slice(0, 64))) {
     return { ok: false, ms: Date.now() - t0 };
   }
   let base = masterUrl;
+  // Sharpest variant advertised by the master playlist (height/bandwidth).
+  let meta = { height: 0, bandwidth: 0 };
   if (/#EXT-X-STREAM-INF/.test(text)) {
+    const top = topVariant(parseMasterPlaylist(text, masterUrl, unobfuscate));
+    if (top) meta = { height: top.height, bandwidth: top.bandwidth };
     const variant = firstNonComment(text);
-    if (!variant) return { ok: true, ms: Date.now() - t0 };
+    if (!variant) return { ok: true, ms: Date.now() - t0, ...meta };
     base = unobfuscate(new URL(variant, masterUrl).href);
     text = await fetchTextChecked(base, referer, timeoutMs);
     if (!text) return { ok: false, ms: Date.now() - t0 };
   }
+  // Exact average video bitrate when the playlist lists byte-range sizes
+  // (Phimbud does): the visual-quality signal used for ranking.
+  const bitrate = avgBitrate(parseMediaPlaylist(text, base, unobfuscate));
+  if (bitrate > 0) meta = { ...meta, bitrate: Math.round(bitrate * 100) / 100 };
   const seg = firstNonComment(text);
-  if (!seg) return { ok: true, ms: Date.now() - t0 };
+  if (!seg) return { ok: true, ms: Date.now() - t0, ...meta };
   const segUrl = unobfuscate(new URL(seg, base).href);
-  const headers = { "User-Agent": USER_AGENT, Accept: "*/*", Range: "bytes=0-65535" };
+  const size = measureBytes > 0 ? measureBytes : 65536;
+  const headers = { "User-Agent": USER_AGENT, Accept: "*/*", Range: `bytes=0-${size - 1}` };
   if (referer) headers.Referer = referer;
-  const init = { headers, redirect: "follow" };
+  // A speed sample must hit the network, not Chromium's HTTP cache.
+  const init = { headers, redirect: "follow", ...(measureBytes > 0 ? { cache: "no-store" } : {}) };
   if (referer) {
     init.referrer = referer;
     init.referrerPolicy = "unsafe-url";
   }
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  const tSeg = Date.now();
   try {
     const res = await doFetch(segUrl, { ...init, signal: ctrl.signal });
     if (!res.ok) return { ok: false, ms: Date.now() - t0 };
     const buf = await res.arrayBuffer();
-    return { ok: buf.byteLength > 0, ms: Date.now() - t0 };
+    const segMs = Math.max(1, Date.now() - tSeg);
+    const out = {
+      ok: buf.byteLength > 0,
+      ms: Date.now() - t0,
+      ...meta,
+    };
+    // Too small a sample is all latency: leave the speed unknown instead.
+    if (measureBytes > 0 && buf.byteLength >= Math.min(measureBytes, 262144)) {
+      out.mbps = (buf.byteLength * 8) / segMs / 1000;
+    }
+    return out;
   } catch {
     return { ok: false, ms: 999999 };
   } finally {
@@ -320,9 +350,11 @@ async function deepProbe(masterUrl, referer, timeoutMs = 6000) {
 }
 
 // Gather every server URL for the first id that yields one, deep-probe each
-// (playlist + a real deobfuscated segment) and return the fastest working one.
+// (playlist + a real deobfuscated segment) and return the sharpest working one
+// (then the fastest). All working servers are returned so the UI can offer a
+// manual server choice.
 async function chooseFastestStream(idCandidates, token) {
-  const rawUrls = [];
+  const entries = []; // { server, raw }
   for (const id of idCandidates) {
     if (!id) continue;
     let found = false;
@@ -333,7 +365,7 @@ async function chooseFastestStream(idCandidates, token) {
           token,
         );
         if (vs?.url) {
-          rawUrls.push(vs.url);
+          entries.push({ server, raw: vs.url });
           found = true;
         }
       } catch {
@@ -343,44 +375,100 @@ async function chooseFastestStream(idCandidates, token) {
     if (!found) {
       try {
         const t = await getJson(`/titles/${encodeURIComponent(id)}`, token);
-        if (t?.videoUrl) rawUrls.push(t.videoUrl);
+        if (t?.videoUrl) entries.push({ server: "0", raw: t.videoUrl });
       } catch {
         /* ignore */
       }
     }
-    if (rawUrls.length) break;
+    if (entries.length) break;
   }
-  if (!rawUrls.length) return null;
+  if (!entries.length) return null;
 
-  const urls = [...new Set(rawUrls.map(unobfuscate))];
-  const probes = [];
-  for (const url of urls) {
+  // One entry per distinct (de-obfuscated) URL; remember which server it is.
+  const byUrl = new Map();
+  for (const e of entries) {
+    const url = unobfuscate(e.raw);
+    if (!byUrl.has(url)) byUrl.set(url, e.server);
+  }
+  const urls = [...byUrl.keys()];
+  // One probe chain per URL (its referers tried in turn, own origin first —
+  // that one is the usual winner). Probing every URL x referer at once makes
+  // the slow CDNs starve each other and time out, so only URLs run in parallel.
+  const probeUrl = async (url) => {
     let own = null;
     try {
       own = new URL(url).origin + "/";
     } catch {}
     const referers = [
-      ...new Set(["https://phimbud.com/", "https://phimfly.com/", own].filter(Boolean)),
+      ...new Set([own, "https://phimbud.com/", "https://phimfly.com/"].filter(Boolean)),
     ];
     for (const ref of referers) {
-      probes.push(deepProbe(url, ref).then((r) => ({ url, ref, ...r })));
+      // 512 KB sample: enough to rank mirrors by real download speed.
+      const r = await deepProbe(url, ref, 8000, 524288);
+      if (r.ok) return { url, ref, ...r };
     }
-  }
-  const results = await Promise.all(probes);
-  const working = results.filter((r) => r.ok).sort((a, b) => a.ms - b.ms);
+    return null;
+  };
+  // Once one mirror passes, give the others a few seconds to join the list
+  // instead of waiting out a dead mirror's full timeouts.
+  const working = await new Promise((resolve) => {
+    const found = [];
+    let pending = urls.length;
+    let grace = null;
+    const finish = () => {
+      clearTimeout(grace);
+      resolve(found);
+    };
+    if (!pending) return finish();
+    for (const u of urls) {
+      probeUrl(u)
+        .then((r) => {
+          if (!r) return;
+          found.push(r);
+          if (!grace) grace = setTimeout(finish, 4000);
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (--pending === 0) finish();
+        });
+    }
+  });
+  const servers = rankServers(
+    working.map((r) => ({
+      id: byUrl.get(r.url),
+      label: "Server " + byUrl.get(r.url),
+      url: r.url,
+      referer: r.ref,
+      ms: r.ms,
+      height: r.height || 0,
+      bandwidth: r.bandwidth || 0,
+      bitrate: r.bitrate || 0,
+      mbps: r.mbps ? Math.round(r.mbps * 10) / 10 : 0,
+    })),
+  );
   try {
     console.log(
       "[phimbud] stream pick",
       JSON.stringify({
         candidates: urls,
-        working: working.map((w) => ({ ms: w.ms, ref: w.ref, url: w.url })),
+        servers: servers.map((w) => ({ id: w.id, h: w.height, br: w.bitrate, ms: w.ms, mbps: w.mbps })),
       }).slice(0, 900),
     );
   } catch {}
-  if (working.length) {
-    return { url: working[0].url, referer: working[0].ref };
+  if (servers.length) {
+    return {
+      url: servers[0].url,
+      referer: servers[0].referer,
+      serverId: servers[0].id,
+      servers,
+    };
   }
-  return { url: urls[0], referer: "https://phimbud.com/" };
+  return {
+    url: urls[0],
+    referer: "https://phimbud.com/",
+    serverId: byUrl.get(urls[0]),
+    servers: [],
+  };
 }
 
 /**
@@ -441,6 +529,8 @@ async function resolvePhimbudDirect(token, args = {}, report = () => {}) {
         subtitleId: sub.chosenId,
         isDirectMp4: false,
         deobfuscate: true,
+        servers: stream.servers,
+        serverId: stream.serverId,
         sourceName: "Phimbud",
         matchedTitle: cand.title || title,
         searchTitle: title,
@@ -620,5 +710,5 @@ module.exports = {
   login,
   logout,
   status,
-  _internal: { unobfuscate, rot, normTitle, rankMatches, pickByNumber },
+  _internal: { unobfuscate, rot, normTitle, rankMatches, pickByNumber, deepProbe },
 };

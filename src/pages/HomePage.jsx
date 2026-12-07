@@ -3,12 +3,43 @@ import { useTranslation } from "react-i18next";
 import MediaCard from "../components/MediaCard";
 import TrendingCarousel from "../components/TrendingCarousel";
 import Top10Row from "../components/Top10Row";
-import { PlayIcon, StarIcon, ChevronLeftIcon, ChevronRightIcon } from "../components/Icons";
+import {
+  PlayIcon,
+  StarIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ShuffleIcon,
+} from "../components/Icons";
 import { imgUrl, tmdbFetch } from "../utils/api";
+import { applyCachedTitles } from "../utils/viTitles";
 import { useRatings, getRatingForItem } from "../utils/useRatings";
 import { isRestricted } from "../utils/ageRating";
 import { storage } from "../utils/storage";
 import { loadHomeLayout, loadHomeViewMode } from "../utils/homeLayout";
+import {
+  itemKey,
+  pickSomething,
+  dedupeRows,
+} from "../utils/playSomething.mjs";
+
+// The very last "Play Something" pick is also remembered at module level so a
+// rapid double click can never pick the same title twice, even before the
+// localStorage write lands.
+let LAST_PLAY_KEY = null;
+const PLAY_LAST_STORAGE = "streambert_playSomethingLast";
+function readLastPlayKey() {
+  try {
+    const raw = localStorage.getItem(PLAY_LAST_STORAGE);
+    if (raw) return JSON.parse(raw) || LAST_PLAY_KEY;
+  } catch {}
+  return LAST_PLAY_KEY;
+}
+function rememberLastPlayKey(key) {
+  LAST_PLAY_KEY = key;
+  try {
+    localStorage.setItem(PLAY_LAST_STORAGE, JSON.stringify(key));
+  } catch {}
+}
 
 // Vietnamese / Asian catalogue rows (TMDB discover so they open with the
 // existing TMDB-driven detail/player pages). Mirrors the sections typical of
@@ -51,7 +82,7 @@ function AdultSourceRow({ source, label, onOpenCategory, onPlay }) {
           <button
             key={it.id}
             className="adult-media"
-            onClick={() => onPlay(it)}
+            onClick={() => onPlay(it, source)}
             title={it.title}
           >
             {it.thumb ? (
@@ -241,7 +272,9 @@ async function resolvePhimbudTrending(apiKey, signal) {
     const items = (cat.items || []).slice(0, 8);
     const cache = loadPbMap();
     const resolveOne = async (it) => {
-      if (cache[it.id]) return cache[it.id];
+      // The saved map keeps the title TMDB had at the time: refresh it from the
+      // Vietnamese-title cache.
+      if (cache[it.id]) return applyCachedTitles([cache[it.id]])[0];
       const type = it.type === "TV_SHOW" ? "tv" : "movie";
       try {
         const r = await tmdbFetch(
@@ -317,11 +350,17 @@ export default function HomePage({
 
   const viewMode = "carousel"; // rows are always carousel
 
-  // "Because you watched <most recent>" from watch history
+  // Recent history titles (newest first, de-duplicated). "Recommended" uses
+  // the most recent title; "Because you watched" uses a *different* one when
+  // the user has more than one recent title.
+  const recentSources = useMemo(() => getRecentHistoryItems(history, 3), [history]);
+  const becauseSource = recentSources[1] || recentSources[0] || null;
+
+  // "Because you watched <a recent title different from Recommended>" — built
+  // from watch history.
   useEffect(() => {
-    if (!apiKey || offline || !history || history.length === 0) return;
-    const src = history[0];
-    if (!src || src.id == null) return;
+    if (!apiKey || offline || !becauseSource || becauseSource.id == null) return;
+    const src = becauseSource;
     const type = src.media_type === "tv" ? "tv" : "movie";
     const controller = new AbortController();
     let alive = true;
@@ -343,7 +382,7 @@ export default function HomePage({
       controller.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [apiKey, offline, history]);
+  }, [apiKey, offline, becauseSource?.id, becauseSource?.media_type]);
 
   useEffect(() => {
     const h = (e) => {
@@ -437,7 +476,13 @@ export default function HomePage({
     [ratingsMap],
   );
   useEffect(() => {
-    const h = (e) => setAdultMode(!!e.detail);
+    // Re-read the source of truth rather than trusting the event payload: a
+    // Kids profile forces adultMode off on read, so the in-memory state must
+    // follow storage (the logo 5-click can never re-enable 18+ for Kids).
+    const h = () => {
+      const v = storage.get("adultMode");
+      setAdultMode(v === 1 || v === true || v === "1");
+    };
     window.addEventListener("streambert:adult-mode-changed", h);
     return () => window.removeEventListener("streambert:adult-mode-changed", h);
   }, []);
@@ -446,18 +491,13 @@ export default function HomePage({
   const vis = useCallback((arr) => arr || [], []);
 
   // Open an 18+ video in the in-app window. Never touches history.
-  const openAdultPlay = useCallback((it) => {
-    if (!it || !it.playUrl) return;
-    const label = it.title || "18+";
-    try {
-      if (window.electron?.openPipWindow) {
-        window.electron.openPipWindow(it.playUrl, label, null);
-      } else {
-        window.electron?.openExternal?.(it.playUrl);
-      }
-    } catch {
-      window.electron?.openExternal?.(it.playUrl);
-    }
+  const openAdultPlay = useCallback((it, source) => {
+    if (!it) return;
+    window.dispatchEvent(
+      new CustomEvent("streambert:adult-detail", {
+        detail: { item: it, source },
+      }),
+    );
   }, []);
 
   const itemRestricted = useCallback(
@@ -480,6 +520,54 @@ export default function HomePage({
   const filteredRecommendedItems = useMemo(() => {
     return recommendedItems.filter((item) => !itemRestricted(item));
   }, [recommendedItems, itemRestricted]);
+
+  // Single-source de-dupe across the "Recommended" and "Because you watched"
+  // rows: Recommended keeps priority, Because loses any overlap.
+  const [dedupedRecommendedItems, dedupedBecauseItems] = useMemo(
+    () => dedupeRows([filteredRecommendedItems, becauseItems]),
+    [filteredRecommendedItems, becauseItems],
+  );
+
+  // "Play Something": random, age-aware pick from unfinished Continue Watching
+  // first, then recommendations / because / trending. Never repeats the last
+  // pick and never enters a restricted title.
+  const handlePlaySomething = useCallback(() => {
+    const preferred = [];
+    const fallback = [];
+    const seen = new Set();
+    const collect = (arr, bucket) => {
+      for (const it of arr || []) {
+        if (!it || it.id == null) continue;
+        const key = itemKey(it);
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        if (itemRestricted(it)) continue;
+        bucket.push({ item: it, key });
+      }
+    };
+    collect(inProgress, preferred); // unfinished items win
+    collect(dedupedRecommendedItems, fallback);
+    collect(dedupedBecauseItems, fallback);
+    collect(activeTrending, fallback);
+    collect(activeTrendingTV, fallback);
+
+    const picked = pickSomething({
+      preferred,
+      fallback,
+      lastKey: readLastPlayKey(),
+    });
+    if (!picked) return;
+    rememberLastPlayKey(picked.key);
+    onSelect(picked.item);
+  }, [
+    inProgress,
+    dedupedRecommendedItems,
+    dedupedBecauseItems,
+    activeTrending,
+    activeTrendingTV,
+    itemRestricted,
+    onSelect,
+  ]);
 
   // Fetch personalised recommendations from multiple recent history items
   useEffect(() => {
@@ -903,7 +991,7 @@ export default function HomePage({
           : null;
       }
       case "because": {
-        const src = history && history[0];
+        const src = becauseSource;
         if (!src || !becauseTitle) return null;
         const type = src.media_type === "tv" ? "tv" : "movie";
         return {
@@ -1025,6 +1113,14 @@ export default function HomePage({
               >
                 <InfoCircleIcon size={20} />
                 <span>{t("home.moreInfo")}</span>
+              </button>
+              <button
+                type="button"
+                className="nf-btn-random"
+                onClick={handlePlaySomething}
+              >
+                <ShuffleIcon />
+                <span>{t("home.playSomething")}</span>
               </button>
             </div>
           </div>
@@ -1190,14 +1286,14 @@ export default function HomePage({
         }
 
         if (id === "because") {
-          if (becauseItems.length === 0) return null;
+          if (dedupedBecauseItems.length === 0) return null;
           const title = becauseTitle
             ? t("home.rows.because", { title: becauseTitle })
             : t("home.rows.becauseLabel");
           return (
             <TrendingCarousel
               key="because"
-              items={vis(becauseItems)}
+              items={vis(dedupedBecauseItems)}
               title={title}
               onSelect={onSelect}
               ratingsMap={enrichedRatingsMap}
@@ -1238,18 +1334,18 @@ export default function HomePage({
         }
 
         if (id === "recommended") {
-          if (filteredRecommendedItems.length === 0) return null;
+          if (dedupedRecommendedItems.length === 0) return null;
           if (viewMode === "list")
             return renderList(
               "recommended",
               t("home.rows.recommended"),
               null,
-              filteredRecommendedItems,
+              dedupedRecommendedItems,
             );
           return (
             <TrendingCarousel
               key="recommended"
-              items={vis(filteredRecommendedItems)}
+              items={vis(dedupedRecommendedItems)}
               title={t("home.rows.recommended")}
               onSelect={onSelect}
               ratingsMap={enrichedRatingsMap}

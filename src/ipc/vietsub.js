@@ -274,5 +274,6 @@ module.exports = {
     tmdbMatches,
     rankCandidates,
     candidatePool,
+    providers,
   },
 };

@@ -36,6 +36,13 @@ if (process.env.STREAMBERT_LOW_RAM === "1") {
 // their autoplay without a gesture inside that frame. Allow it app-wide.
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
 
+// streamfree.vip (HHKungFu) and CloudBeta (HoaHinh4K) players stall on
+// "buffering" forever and never request their HLS manifest when the embed
+// iframe is out-of-process (site isolation). With isolation trials off the
+// manifest loads and the video plays (verified on Electron 45).
+// Trade-off: cross-origin iframes may share a renderer process.
+app.commandLine.appendSwitch("disable-site-isolation-trials");
+
 // -- Startup benchmark ---------------------------------------------------------
 const _t0 = Date.now();
 const _bench = (label) =>
@@ -50,6 +57,8 @@ const subtitlesIpc = require("./src/ipc/subtitles");
 const hianimeIpc = require("./src/ipc/hianime");
 const phimbudIpc = require("./src/ipc/phimbud");
 const adultIpc = require("./src/ipc/adult");
+const probeIpc = require("./src/ipc/probe");
+const viTitlesIpc = require("./src/ipc/viTitles");
 const playerIpc = require("./src/ipc/player");
 const discordRpc = require("./src/ipc/discordRpc");
 const logger = require("./src/ipc/logger");
@@ -534,9 +543,22 @@ function setupSession(playerSession, trailerSession) {
   // per URL, so live playlists that are re-requested every few seconds add
   // no latency or repeated work.
   playerSession.webRequest.onBeforeSendHeaders(
-    { urls: ["*://*/*.m3u8*", "*://*/*.m3u8"] },
+    { urls: ["*://*/*"] },
     (details, callback) => {
-      callback({ requestHeaders: details.requestHeaders });
+      const url = details.url || "";
+      // Cloudflare-fronted embed hosts (e.g. streamc.xyz used by Daophim/NguonC)
+      // reject top-level player loads that arrive with Electron's UA and no
+      // Referer. Supply a real site Referer + language; the clean UA is applied
+      // by the webview (sourceUsesCleanUa) for these sources.
+      const headers = { ...(details.requestHeaders || {}) };
+      if (/streamc\.xyz/i.test(url)) {
+        headers["Referer"] = "https://daophim.lat/";
+        if (!Object.keys(headers).some((k) => k.toLowerCase() === "accept-language")) {
+          headers["Accept-Language"] = "vi,en;q=0.9";
+        }
+      }
+      callback({ requestHeaders: headers });
+      if (!/\.m3u8/i.test(url)) return;
       try {
         if (playerIpc.hasStreamMeta(details.url)) return;
         const h = details.requestHeaders || {};
@@ -627,6 +649,9 @@ function createWindow() {
       callback({ responseHeaders: headers });
     },
   );
+
+  // Adult CDN thumbnails 403 without a Referer; add one for the renderer's <img>.
+  require("./src/ipc/thumbReferer").install(session.defaultSession);
 
   // -- Lazy session setup ----------------------------------------------------
   // Player/trailer sessions are configured on the first webview attach or
@@ -752,6 +777,8 @@ subtitlesIpc.register({
 hianimeIpc.register();
 phimbudIpc.register();
 adultIpc.register();
+probeIpc.register();
+viTitlesIpc.register();
 playerIpc.register(getMainWindow, {
   writeSecretMigration: storageIpc.writeSecretMigration,
 });
